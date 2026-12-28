@@ -18,6 +18,14 @@ Requires Home Assistant 2026.3 or later.
 5. Enter the station's local portal URL (for example `http://terra.local`) and
    the password you set when enabling **Local Portal**.
 
+On the same network, Home Assistant can also discover stations that announce
+themselves over mDNS and serve Local Portal over standard HTTP. Open the
+discovered **Terra Station** card and enter the portal password to confirm.
+Discovery itself does not send a password. For entries set up this way,
+Home Assistant can follow an address change when the same advertised MAC
+appears at a verified Terra portal. Keep this discovery on a trusted LAN;
+standard HTTP and mDNS are not authenticated transports.
+
 Use the full URL you use to open Local Portal, including `http://` or
 `https://` and a port if one is needed. Use the station's local portal
 password, not your Terra cloud account password.
@@ -46,6 +54,10 @@ become unavailable. Missing readings, such as a GPS sample without a fix, appear
 as unknown. The integration does not expose GPS coordinates or Wi-Fi network
 names as entities. It renews the portal session when it expires and prompts
 for a new password if authentication fails.
+
+Uptime and the two valid radio frame counters are disabled by default on new
+installations. Enable them from the device's entity list if you need them.
+Existing entity preferences are unchanged.
 
 ### Bird confidence filter
 
@@ -85,8 +97,14 @@ station settings.
 ## Troubleshooting
 
 - **Cannot connect:** Check that Local Portal is enabled and reachable on the
-  same URL from Home Assistant's network. If the IP changed, use a DHCP
-  reservation; currently a changed URL requires removing and adding the entry.
+  same URL from Home Assistant's network. If a manually configured address
+  changed, open the Terra Station entry menu and choose **Reconfigure**.
+  Enter the new URL and portal password. Home Assistant verifies that it is
+  the same station and keeps your entities and BirdNET options. A manual
+  reconfiguration replaces any previous automatic address binding.
+- **Portal points to a different station:** Follow the issue in **Settings →
+  System → Repairs** to reconfigure the original station. Do not enter a
+  different device's address to replace it; add the other station separately.
 - **Invalid password:** Use the Local Portal password. If you changed it on
   the station, follow Home Assistant's reauthentication prompt.
 - **No latest bird:** Check that the station has recent BirdNET detections
@@ -141,6 +159,15 @@ automation triggers and conditions.
 | `integration-owner`, `parallel-updates` | The [manifest](custom_components/terra/manifest.json) names the maintainer. The [read-only sensor platform](custom_components/terra/sensor.py) declares `PARALLEL_UPDATES = 0` because the coordinator handles polling. |
 | `test-coverage` | [CI](.github/workflows/validate.yml) checks the branch-aware coverage of each module, rather than only the overall average. |
 | `action-exceptions` | Exempt: the integration registers no actions. |
+
+| Gold rules | Evidence |
+| --- | --- |
+| `discovery`, `discovery-update-info`, `reconfiguration-flow` | The [config-flow tests](tests/test_config_flow.py) verify password-free portal discovery, authenticated setup, address updates only for a matching enrolled MAC, and reconfiguration that preserves the station ID and options. |
+| `repair-issues`, `exception-translations`, `icon-translations` | The [config-flow tests](tests/test_config_flow.py) verify repair creation and clearing, translated error and repair text, and Home Assistant loading the packaged entity icons. |
+| `entity-disabled-by-default`, `entity-category`, `entity-device-class`, `entity-translations`, `devices` | The [sensor platform](custom_components/terra/sensor.py) defines diagnostics, device classes, translation keys, and opt-in defaults. The [setup test](tests/test_setup.py) checks entity registration and the default-disabled diagnostics. |
+| `diagnostics` | The [setup test](tests/test_setup.py) checks the diagnostic export's allowlist; it contains no raw response data, credentials, addresses, or station identifiers. |
+| `docs-data-update`, `docs-examples`, `docs-known-limitations`, `docs-supported-devices`, `docs-supported-functions`, `docs-troubleshooting`, `docs-use-cases` | See [sensors](#sensors), [the automation example](#automation-example), and [troubleshooting](#troubleshooting). |
+| `dynamic-devices`, `stale-devices` | Exempt: each entry owns one station and no child devices; removing the entry removes its device. |
 
 ## Publishing
 

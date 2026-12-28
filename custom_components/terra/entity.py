@@ -21,6 +21,7 @@ class TerraEntity(CoordinatorEntity[TerraCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, station.station_id)},
             name=station.name,
+            manufacturer="Terra",
             model="Terra Station",
             sw_version=station.firmware,
             configuration_url=portal_url,

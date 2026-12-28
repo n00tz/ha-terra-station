@@ -51,6 +51,7 @@ def _telemetry(
     unit: str | None = None,
     device_class: SensorDeviceClass | None = None,
     state_class: SensorStateClass | None = None,
+    enabled_default: bool = True,
 ) -> TerraSensorDescription:
     parts = path.split(".")
 
@@ -70,6 +71,7 @@ def _telemetry(
         key=key,
         translation_key=key,
         endpoint=endpoint,
+        entity_registry_enabled_default=enabled_default,
         entity_category=EntityCategory.DIAGNOSTIC,
         native_unit_of_measurement=unit,
         device_class=device_class,
@@ -148,6 +150,7 @@ SENSORS = (
         "current.uptimeSeconds",
         unit=UnitOfTime.SECONDS,
         device_class=SensorDeviceClass.DURATION,
+        enabled_default=False,
     ),
     _telemetry("storage_status", "storage", "volume.state", numeric=False),
     _telemetry(
@@ -207,9 +210,19 @@ SENSORS = (
         state_class=MEASUREMENT,
     ),
     _telemetry("radio_24_status", "radio", "receivers.radio24.state", numeric=False),
-    _telemetry("radio_24_frames", "radio", "receivers.radio24.validFrames"),
+    _telemetry(
+        "radio_24_frames",
+        "radio",
+        "receivers.radio24.validFrames",
+        enabled_default=False,
+    ),
     _telemetry("radio_434_status", "radio", "receivers.radio434.state", numeric=False),
-    _telemetry("radio_434_frames", "radio", "receivers.radio434.validFrames"),
+    _telemetry(
+        "radio_434_frames",
+        "radio",
+        "receivers.radio434.validFrames",
+        enabled_default=False,
+    ),
     _telemetry("network_status", "network", "state", numeric=False),
     _telemetry("internet_status", "network", "reachability.internet", numeric=False),
     _telemetry(

@@ -1,0 +1,29 @@
+{
+  "entity": {
+    "sensor": {
+      "health": {"default": "mdi:heart-pulse"},
+      "latest_bird": {"default": "mdi:bird"},
+      "latest_bird_confidence": {"default": "mdi:check-decagram-outline"},
+      "latest_bird_scientific_name": {"default": "mdi:bird"},
+      "birdnet_detections": {"default": "mdi:counter"},
+      "birdnet_unique_species": {"default": "mdi:bird"},
+      "birdnet_status": {"default": "mdi:waveform"},
+      "hardware_status": {"default": "mdi:chip"},
+      "cpu_usage": {"default": "mdi:cpu-64-bit"},
+      "memory_usage": {"default": "mdi:memory"},
+      "storage_status": {"default": "mdi:harddisk"},
+      "audio_status": {"default": "mdi:microphone"},
+      "left_audio_level": {"default": "mdi:waveform"},
+      "right_audio_level": {"default": "mdi:waveform"},
+      "audio_clipping": {"default": "mdi:waveform"},
+      "gps_status": {"default": "mdi:crosshairs-gps"},
+      "gps_satellites": {"default": "mdi:satellite-variant"},
+      "radio_24_status": {"default": "mdi:radio-tower"},
+      "radio_24_frames": {"default": "mdi:counter"},
+      "radio_434_status": {"default": "mdi:radio-tower"},
+      "radio_434_frames": {"default": "mdi:counter"},
+      "network_status": {"default": "mdi:lan-connect"},
+      "internet_status": {"default": "mdi:web"}
+    }
+  }
+}

@@ -65,6 +65,26 @@ def portal_origin(value: str) -> URL:
     return url.origin()
 
 
+async def async_probe_portal(session: ClientSession, origin: URL) -> bool:
+    """Identify a candidate portal without sending a password or following redirects."""
+    try:
+        async with session.get(
+            origin / "api" / "portal" / "session",
+            allow_redirects=False,
+            timeout=ClientTimeout(total=5),
+        ) as response:
+            if response.status != 401:
+                return False
+            data = await response.json()
+    except (ClientError, TimeoutError, ValueError):
+        return False
+    return (
+        isinstance(data, dict)
+        and data.get("code") == "session_expired"
+        and data.get("messageKey") == "localPortal.login.sessionExpired"
+    )
+
+
 class TerraClient:
     """Poll a station using a dedicated session cookie jar."""
 

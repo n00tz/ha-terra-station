@@ -171,7 +171,16 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         assert float(states.get("sensor.backyard_free_storage").state) == 1024
         assert float(states.get("sensor.backyard_left_audio_level_rms").state) == -36
         assert states.get("sensor.backyard_gps_satellites").state == "unknown"
-        assert states.get("sensor.backyard_434_mhz_valid_radio_frames").state == "15"
+        assert states.get("sensor.backyard_434_mhz_radio_status").state == "ok"
+        for key in ("uptime", "radio_24_frames", "radio_434_frames"):
+            disabled_id = registry.async_get_entity_id(
+                "sensor", "terra", f"test-station_{key}"
+            )
+            assert (
+                registry.async_get(disabled_id).disabled_by
+                is entity_registry.RegistryEntryDisabler.INTEGRATION
+            )
+            assert states.get(disabled_id) is None
         assert float(states.get("sensor.backyard_wi_fi_signal_strength").state) == -63
         assert reads == Counter(dict.fromkeys(telemetry, 1))
 

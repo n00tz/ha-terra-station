@@ -3,10 +3,11 @@
 from aiohttp import CookieJar
 from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import TerraClient, portal_origin
-from .const import CONF_PORTAL_URL
+from .const import CONF_PORTAL_URL, DOMAIN, wrong_station_issue
 from .coordinator import TerraConfigEntry, TerraCoordinator
 
 PLATFORMS = [Platform.SENSOR]
@@ -28,3 +29,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TerraConfigEntry) -> boo
 async def async_unload_entry(hass: HomeAssistant, entry: TerraConfigEntry) -> bool:
     """Unload a station and its entities."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TerraConfigEntry) -> None:
+    """Remove repairs belonging to a deleted station entry."""
+    ir.async_delete_issue(hass, DOMAIN, wrong_station_issue(entry.entry_id))

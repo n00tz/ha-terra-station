@@ -2,12 +2,22 @@
 
 import logging
 from dataclasses import dataclass
+from ipaddress import ip_address
 
 import pytest
 import pytest_asyncio
 from aiohttp import web
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import translation
+from homeassistant.helpers.icon import async_get_icons
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from yarl import URL
+
+from custom_components.terra import config_flow
+from custom_components.terra.const import wrong_station_issue
 
 
 @dataclass
@@ -26,7 +36,23 @@ class Portal:
 
 @pytest_asyncio.fixture
 async def portal(aiohttp_server):
+    return await make_portal(aiohttp_server)
+
+
+async def make_portal(aiohttp_server, host="127.0.0.1"):
     station = Portal()
+
+    async def probe(request):
+        assert not request.cookies and "Authorization" not in request.headers
+        if not station.online:
+            return web.Response(status=503)
+        return web.json_response(
+            {
+                "code": "session_expired",
+                "messageKey": "localPortal.login.sessionExpired",
+            },
+            status=401,
+        )
 
     async def login(request):
         if not station.online:
@@ -47,9 +73,10 @@ async def portal(aiohttp_server):
         )
 
     app = web.Application()
+    app.router.add_get("/api/portal/session", probe)
     app.router.add_post("/api/portal/session", login)
     app.router.add_get("/api/portal/overview", overview)
-    server = await aiohttp_server(app)
+    server = await aiohttp_server(app, host=host)
     station.url = str(server.make_url("/"))
     return station
 
@@ -149,7 +176,7 @@ async def test_outage_and_recovery_are_logged_once(hass, portal, caplog):
         if record.name == "custom_components.terra.coordinator"
     ]
     assert messages == [
-        "Error fetching Terra Station data: Unexpected portal response: HTTP 503",
+        "Error fetching Terra Station data: Could not read the Terra Station local portal: Unexpected portal response: HTTP 503",
         "Fetching Terra Station data recovered",
     ]
 
@@ -157,14 +184,31 @@ async def test_outage_and_recovery_are_logged_once(hass, portal, caplog):
 @pytest.mark.asyncio
 async def test_poll_rejects_data_from_a_different_station(hass, portal):
     entry = await finish_setup(hass, portal, await start_setup(hass))
+    issue_id = wrong_station_issue(entry.entry_id)
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue("terra", issue_id) is None
     portal.station_id = "different-station"
     await entry.runtime_data.async_refresh()
     assert hass.states.get("sensor.backyard_health").state == "unavailable"
     assert entry.runtime_data.data.overview.station_id == entry.unique_id
+    issue = registry.async_get_issue("terra", issue_id)
+    assert issue.translation_key == "wrong_station"
+    assert issue.severity is ir.IssueSeverity.ERROR
 
     portal.station_id = entry.unique_id
     await entry.runtime_data.async_refresh()
     assert hass.states.get("sensor.backyard_health").state == "ok"
+    assert registry.async_get_issue("terra", issue_id) is None
+
+    portal.station_id = "different-station"
+    await entry.runtime_data.async_refresh()
+    assert registry.async_get_issue("terra", issue_id) is not None
+    devices = dr.async_get(hass)
+    device = devices.async_get_device(identifiers={("terra", entry.unique_id)})
+    assert device.manufacturer == "Terra"
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert registry.async_get_issue("terra", issue_id) is None
+    assert devices.async_get(device.id) is None
 
 
 async def reauth_flow_id(hass, entry):
@@ -226,3 +270,172 @@ async def test_reauth_rejects_a_different_station(hass, portal):
     assert result["reason"] == "reauth_successful"
     await hass.async_block_till_done()
     assert entry.state is config_entries.ConfigEntryState.LOADED
+
+
+async def start_reconfigure(hass, entry):
+    result = await hass.config_entries.flow.async_init(
+        "terra",
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    return result["flow_id"]
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_changes_address_and_keeps_station_and_options(
+    hass, portal, aiohttp_server
+):
+    entry = await finish_setup(hass, portal, await start_setup(hass))
+    hass.config_entries.async_update_entry(entry, options={"minimum_confidence": 70})
+    new_portal = await make_portal(aiohttp_server)
+    new_portal.station_id = "different-station"
+    new_portal.password = "replacement-password"
+    previous_data = dict(entry.data)
+
+    result = await hass.config_entries.flow.async_configure(
+        await start_reconfigure(hass, entry), new_portal.credentials()
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data == previous_data
+
+    flow_id = await start_reconfigure(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, {**new_portal.credentials(), "password": "wrong-password"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    new_portal.station_id = entry.unique_id
+    result = await hass.config_entries.flow.async_configure(
+        flow_id, new_portal.credentials()
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert entry.data == {
+        **new_portal.credentials(),
+        "portal_url": new_portal.url.rstrip("/"),
+    }
+    assert entry.unique_id == new_portal.station_id
+    assert entry.options == {"minimum_confidence": 70}
+
+
+def discovery_info(portal, *, mac="02:00:00:00:00:01", name="terra", hostname=None):
+    origin = URL(portal.url)
+    return ZeroconfServiceInfo(
+        ip_address=ip_address(origin.host),
+        ip_addresses=[ip_address(origin.host)],
+        hostname=hostname or f"{name}.local.",
+        port=9,
+        type="_workstation._tcp.local.",
+        name=f"{name} [{mac}]._workstation._tcp.local.",
+        properties={},
+    )
+
+
+async def start_discovery(hass, monkeypatch, portal, **kwargs):
+    monkeypatch.setattr(config_flow, "PORTAL_HTTP_PORT", URL(portal.url).port)
+    return await hass.config_entries.flow.async_init(
+        "terra",
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data=discovery_info(portal, **kwargs),
+    )
+
+
+@pytest.mark.asyncio
+async def test_discovery_confirms_station_and_updates_its_address(
+    hass, portal, monkeypatch, aiohttp_server
+):
+    discovered = await start_discovery(hass, monkeypatch, portal)
+    assert discovered["type"] is FlowResultType.FORM
+    assert discovered["step_id"] == "discovery_confirm"
+    duplicate = await start_discovery(hass, monkeypatch, portal)
+    assert duplicate["reason"] == "already_in_progress"
+
+    for online, error in ((False, "cannot_connect"), (True, "invalid_auth")):
+        portal.online = online
+        result = await hass.config_entries.flow.async_configure(
+            discovered["flow_id"], {"password": "wrong-password"}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": error}
+        assert not hass.config_entries.async_entries("terra")
+    result = await hass.config_entries.flow.async_configure(
+        discovered["flow_id"], {"password": portal.password}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    await hass.async_block_till_done()
+    assert entry.unique_id == portal.station_id
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert (await start_discovery(hass, monkeypatch, portal))[
+        "reason"
+    ] == "already_configured"
+
+    moved = await make_portal(aiohttp_server, host="127.0.0.2")
+    unrelated = await start_discovery(hass, monkeypatch, moved, mac="02:00:00:00:00:02")
+    assert unrelated["step_id"] == "discovery_confirm"
+    assert entry.data["portal_url"] == portal.url.rstrip("/")
+    duplicate_station = await hass.config_entries.flow.async_configure(
+        unrelated["flow_id"], {"password": moved.password}
+    )
+    assert duplicate_station["reason"] == "already_configured"
+    assert entry.data["portal_url"] == portal.url.rstrip("/")
+
+    updated = await start_discovery(hass, monkeypatch, moved)
+    assert updated["type"] is FlowResultType.ABORT
+    assert updated["reason"] == "already_configured"
+    await hass.async_block_till_done()
+    assert entry.unique_id == moved.station_id
+    assert entry.data["portal_url"] == moved.url.rstrip("/")
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+
+    manual = await hass.config_entries.flow.async_configure(
+        await start_reconfigure(hass, entry), portal.credentials()
+    )
+    assert manual["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    rediscovered = await start_discovery(hass, monkeypatch, moved)
+    assert rediscovered["step_id"] == "discovery_confirm"
+    assert entry.data["portal_url"] == portal.url.rstrip("/")
+    hass.config_entries.flow.async_abort(rediscovered["flow_id"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "hostname", "online"),
+    [
+        ("not-terra", None, True),
+        ("terra", "wrong.local.", True),
+        ("terra", None, False),
+    ],
+)
+async def test_discovery_ignores_non_portals(
+    hass, portal, monkeypatch, name, hostname, online
+):
+    portal.online = online
+    result = await start_discovery(
+        hass, monkeypatch, portal, name=name, hostname=hostname
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_terra_station"
+
+
+@pytest.mark.asyncio
+async def test_gold_resources_load_in_home_assistant(hass):
+    icons = await async_get_icons(hass, "entity", ["terra"])
+    assert icons["terra"]["sensor"]["latest_bird"]["default"] == "mdi:bird"
+    assert icons["terra"]["sensor"]["gps_status"]["default"] == "mdi:crosshairs-gps"
+    issues = await translation.async_get_translations(hass, "en", "issues", ["terra"])
+    assert "Reconfigure" in issues["component.terra.issues.wrong_station.description"]
+    exceptions = await translation.async_get_translations(
+        hass, "en", "exceptions", ["terra"]
+    )
+    assert exceptions["component.terra.exceptions.invalid_auth.message"] == (
+        "The Terra Station local portal rejected the password."
+    )

@@ -18,6 +18,21 @@
         "data": {
           "password": "Local portal password"
         }
+      },
+      "reconfigure": {
+        "title": "Change the Terra Station connection",
+        "description": "Enter the new address and the local portal password for the same station. Home Assistant will check its identity before saving.",
+        "data": {
+          "portal_url": "Local portal URL",
+          "password": "Local portal password"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Set up the discovered Terra Station",
+        "description": "Home Assistant found a Terra portal at {portal_url}. Verify that this is your station before entering your password. Home Assistant will track address changes for this discovered station on your trusted LAN.",
+        "data": {
+          "password": "Local portal password"
+        }
       }
     },
     "error": {
@@ -25,9 +40,13 @@
       "invalid_auth": "The local portal rejected the password.",
       "invalid_url": "Enter a valid HTTP or HTTPS portal URL without credentials or a query string."
     },
+    "flow_title": "Terra Station ({name})",
     "abort": {
       "already_configured": "This station is already configured.",
+      "already_in_progress": "Discovery for this station is already in progress.",
+      "not_terra_station": "This announcement does not point to an enabled Terra Station local portal.",
       "reauth_successful": "Reauthentication successful.",
+      "reconfigure_successful": "The Terra Station connection was updated.",
       "unique_id_mismatch": "The portal URL belongs to a different station."
     }
   },
@@ -40,6 +59,17 @@
           "minimum_confidence": "Minimum detection confidence"
         }
       }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {"message": "The Terra Station local portal rejected the password."},
+    "portal_unavailable": {"message": "Could not read the Terra Station local portal: {error}"},
+    "wrong_station": {"message": "The local portal returned a different Terra Station."}
+  },
+  "issues": {
+    "wrong_station": {
+      "title": "Terra portal points to a different station",
+      "description": "The local portal is reachable, but it does not belong to the station originally configured in Home Assistant. Look up the original station's current address, then open its Terra Station entry in Devices & services and choose Reconfigure. To add the other station, create a separate entry."
     }
   },
   "entity": {

@@ -7,6 +7,7 @@ from custom_components.terra.api import (
     TerraAuthError,
     TerraClient,
     TerraError,
+    async_probe_portal,
     portal_origin,
 )
 
@@ -81,6 +82,29 @@ def test_portal_origin_rejects_embedded_credentials():
         str(portal_origin("http://terra.local:8080/#/home"))
         == "http://terra.local:8080"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("redirect", [True, False])
+async def test_discovery_probe_rejects_redirects_and_invalid_json(
+    aiohttp_server, redirect
+):
+    async def probe(request):
+        if redirect:
+            return web.Response(status=302, headers={"Location": "/not-the-portal"})
+        return web.Response(
+            status=401, text="{bad-json", content_type="application/json"
+        )
+
+    async def unexpected_redirect(request):
+        pytest.fail("The discovery probe followed a redirect")
+
+    app = web.Application()
+    app.router.add_get("/api/portal/session", probe)
+    app.router.add_get("/not-the-portal", unexpected_redirect)
+    server = await aiohttp_server(app)
+    async with ClientSession() as session:
+        assert not await async_probe_portal(session, server.make_url("/"))
 
 
 @pytest.mark.asyncio

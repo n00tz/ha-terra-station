@@ -9,10 +9,18 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Birdnet, Overview, TerraAuthError, TerraClient, TerraError
-from .const import BIRDNET_ENDPOINT, CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
+from .const import (
+    BIRDNET_ENDPOINT,
+    CONF_MIN_CONFIDENCE,
+    DEFAULT_MIN_CONFIDENCE,
+    DOMAIN,
+    WRONG_STATION,
+    wrong_station_issue,
+)
 
 type TerraConfigEntry = ConfigEntry[TerraCoordinator]
 
@@ -55,11 +63,27 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
         try:
             overview = await self._client.async_overview()
         except TerraAuthError as err:
-            raise ConfigEntryAuthFailed from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from err
         except TerraError as err:
-            raise UpdateFailed(str(err)) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="portal_unavailable",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        issue_id = wrong_station_issue(self.config_entry.entry_id)
         if overview.station_id != self.config_entry.unique_id:
-            raise UpdateFailed("The portal URL returned a different Terra Station")
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=WRONG_STATION,
+            )
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key=WRONG_STATION)
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         telemetry, birdnet = await asyncio.gather(
             self._client.async_telemetry(),
             self._client.async_birdnet(
