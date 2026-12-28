@@ -7,6 +7,10 @@
         "data": {
           "portal_url": "Local portal URL",
           "password": "Local portal password"
+        },
+        "data_description": {
+          "portal_url": "Use the full address, including http:// or https:// and any required port.",
+          "password": "Use the password you set in the station's Local Portal settings."
         }
       },
       "reauth_confirm": {
@@ -27,11 +31,27 @@
       "unique_id_mismatch": "The portal URL belongs to a different station."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BirdNET detection filter",
+        "description": "Include detections at or above this confidence in the latest-bird and 24-hour BirdNET sensors. This only changes Home Assistant, not the station.",
+        "data": {
+          "minimum_confidence": "Minimum detection confidence"
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "health": {"name": "Health"},
       "latest_bird": {"name": "Latest bird"},
       "latest_bird_at": {"name": "Latest bird detected at"},
+      "latest_bird_confidence": {"name": "Latest bird confidence"},
+      "latest_bird_scientific_name": {"name": "Latest bird scientific name"},
+      "birdnet_detections": {"name": "BirdNET detections (24 h)"},
+      "birdnet_unique_species": {"name": "BirdNET unique species (24 h)"},
+      "birdnet_status": {"name": "BirdNET status"},
       "hardware_status": {"name": "Hardware status"},
       "cpu_temperature": {"name": "CPU temperature"},
       "cpu_usage": {"name": "CPU usage"},

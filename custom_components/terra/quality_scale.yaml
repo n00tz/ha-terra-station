@@ -1,0 +1,92 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: Terra Station is read-only and registers no actions.
+  appropriate-polling:
+    status: done
+    comment: The coordinator shares one request per endpoint per 30-second poll, with short history ranges where supported.
+  brands:
+    status: todo
+    comment: A local HACS icon is bundled; no assets have been submitted to the Home Assistant brands repository.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage:
+    status: todo
+    comment: Setup and options have integration tests; setup errors and reauthentication still need full coverage.
+  dependency-transparency:
+    status: done
+    comment: The integration uses Home Assistant's existing dependencies and declares no additional requirements.
+  docs-actions:
+    status: exempt
+    comment: The integration registers no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration registers no custom conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration registers no custom triggers.
+  entity-event-setup:
+    status: done
+    comment: CoordinatorEntity registers and removes listeners with the entity lifecycle.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: The integration registers no actions.
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable:
+    status: todo
+    comment: The coordinator logs station outages and recovery; optional endpoint failures have debug logs only.
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage:
+    status: todo
+    comment: CI reports coverage but it does not yet exceed 95% for each module.
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery: todo
+  discovery-update-info: todo
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry represents a single station, with no child devices.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: todo
+  entity-translations:
+    status: done
+    comment: Custom integrations load entity translations from translations/en.json.
+  exception-translations: todo
+  icon-translations: todo
+  reconfiguration-flow: todo
+  repair-issues: todo
+  stale-devices:
+    status: exempt
+    comment: The sole device is removed with its station config entry; a temporarily offline station is kept.
+
+  # Platinum
+  async-dependency: done
+  inject-websession: done
+  strict-typing: todo

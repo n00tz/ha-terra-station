@@ -11,12 +11,35 @@ from homeassistant.components.network import async_get_adapters
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from custom_components.terra.diagnostics import async_get_config_entry_diagnostics
+
 
 @pytest.mark.asyncio
 async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
     logins = 0
     reads = Counter()
     failed_endpoint = None
+    birdnet_queries = []
+    detections = [
+        {
+            "commonName": "Sparrow",
+            "scientificName": "Passer domesticus",
+            "confidence": 0.4999,
+            "detectedAt": "2026-01-03T11:30:00Z",
+        },
+        {
+            "commonName": "Chickadee",
+            "scientificName": "Poecile atricapillus",
+            "confidence": 0.5,
+            "detectedAt": "2026-01-03T11:00:00Z",
+        },
+        {
+            "commonName": "Nuthatch",
+            "scientificName": "Sitta carolinensis",
+            "confidence": 0.75,
+            "detectedAt": "2026-01-03T10:30:00Z",
+        },
+    ]
     telemetry = {
         "hardware": {
             "state": "ok",
@@ -60,8 +83,28 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
                 "station": {"id": "test-station", "name": "Backyard"},
                 "overall": "ok",
                 "recentBirds": [
-                    {"title": "Chickadee", "occurredAt": "2026-01-03T11:00:00Z"}
+                    {"title": "Sparrow", "occurredAt": "2026-01-03T11:30:00Z"}
                 ],
+            }
+        )
+
+    async def read_birdnet(request):
+        assert request.cookies.get("session") == "test-session"
+        assert request.query["range"] == "day"
+        assert request.query["limit"] == "1"
+        threshold = float(request.query["minConfidence"])
+        birdnet_queries.append(threshold)
+        if failed_endpoint == "birdnet":
+            return web.Response(status=503)
+        allowed = [row for row in detections if row["confidence"] >= threshold]
+        return web.json_response(
+            {
+                "health": {"state": "ok"},
+                "summary": {
+                    "total": len(allowed),
+                    "uniqueSpecies": len({row["scientificName"] for row in allowed}),
+                },
+                "detections": allowed[:1],
             }
         )
 
@@ -76,6 +119,7 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
     app = web.Application()
     app.router.add_post("/api/portal/session", login)
     app.router.add_get("/api/portal/overview", overview)
+    app.router.add_get("/api/portal/birdnet", read_birdnet)
     app.router.add_get("/api/portal/{endpoint}", read_telemetry)
     server = await aiohttp_server(app)
 
@@ -101,13 +145,17 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
         entry = result["result"]
         await hass.async_block_till_done()
         assert entry.state is config_entries.ConfigEntryState.LOADED
-        assert hass.states.get("sensor.backyard_health").state == "ok"
-        assert hass.states.get("sensor.backyard_latest_bird").state == "Chickadee"
+        states = hass.states
+        assert states.get("sensor.backyard_health").state == "ok"
+        assert birdnet_queries == [0.5]
+        assert states.get("sensor.backyard_latest_bird").state == "Chickadee"
         assert (
-            hass.states.get("sensor.backyard_latest_bird_detected_at").state
+            states.get("sensor.backyard_latest_bird_detected_at").state
             == "2026-01-03T11:00:00+00:00"
         )
-        states = hass.states
+        assert float(states.get("sensor.backyard_latest_bird_confidence").state) == 50
+        assert states.get("sensor.backyard_birdnet_detections_24_h").state == "2"
+        assert states.get("sensor.backyard_birdnet_unique_species_24_h").state == "2"
         cpu = states.get("sensor.backyard_cpu_temperature")
         assert cpu.state == "42.5"
         assert cpu.attributes["unit_of_measurement"] == "°C"
@@ -131,6 +179,47 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
         assert float(states.get("sensor.backyard_left_audio_level_rms").state) == -36
         assert reads == Counter(dict.fromkeys(telemetry, 3))
         assert logins == 2  # One for config validation and one for the polling session.
+
+        for minimum in (70, 100):
+            options = await hass.config_entries.options.async_init(entry.entry_id)
+            saved = await hass.config_entries.options.async_configure(
+                options["flow_id"], {"minimum_confidence": minimum}
+            )
+            assert saved["type"] is FlowResultType.CREATE_ENTRY
+            await hass.async_block_till_done()
+            assert birdnet_queries[-1] == minimum / 100
+            if minimum == 70:
+                assert states.get("sensor.backyard_latest_bird").state == "Nuthatch"
+                assert (
+                    states.get("sensor.backyard_birdnet_detections_24_h").state == "1"
+                )
+            else:
+                assert states.get("sensor.backyard_latest_bird").state == "unknown"
+                assert (
+                    states.get("sensor.backyard_latest_bird_detected_at").state
+                    == "unknown"
+                )
+                assert (
+                    states.get("sensor.backyard_birdnet_detections_24_h").state == "0"
+                )
+
+        failed_endpoint = "birdnet"
+        await entry.runtime_data.async_refresh()
+        assert states.get("sensor.backyard_latest_bird").state == "unavailable"
+        assert states.get("sensor.backyard_health").state == "ok"
+        assert (
+            states.get("sensor.backyard_birdnet_detections_24_h").state == "unavailable"
+        )
+
+        assert await async_get_config_entry_diagnostics(hass, entry) == {
+            "firmware": None,
+            "minimum_confidence": 100,
+            "last_update_success": True,
+            "last_successful_poll": {
+                "telemetry_endpoints": sorted(telemetry),
+                "birdnet_available": False,
+            },
+        }
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         assert entry.state is config_entries.ConfigEntryState.NOT_LOADED

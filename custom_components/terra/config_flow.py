@@ -4,23 +4,38 @@ from typing import Any
 
 import voluptuous as vol
 from aiohttp import CookieJar
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_PASSWORD
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
 )
 
 from .api import Overview, TerraAuthError, TerraClient, TerraError, portal_origin
-from .const import CONF_PORTAL_URL, DOMAIN
+from .const import CONF_MIN_CONFIDENCE, CONF_PORTAL_URL, DEFAULT_MIN_CONFIDENCE, DOMAIN
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle UI setup and password changes."""
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlowWithReload:
+        """Offer a per-station BirdNET confidence threshold."""
+        return TerraOptionsFlow()
 
     async def _validate(self, data: dict[str, Any]) -> Overview:
         session = async_create_clientsession(
@@ -97,4 +112,36 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD}),
             errors=errors,
+        )
+
+
+class TerraOptionsFlow(OptionsFlowWithReload):
+    """Configure how Home Assistant filters BirdNET detections."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save the minimum confidence as a percentage."""
+        if user_input is not None:
+            return self.async_create_entry(
+                data={**self.config_entry.options, **user_input}
+            )
+        minimum = self.config_entry.options.get(
+            CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_MIN_CONFIDENCE, default=minimum): NumberSelector(
+                        NumberSelectorConfig(
+                            min=0,
+                            max=100,
+                            step=1,
+                            mode=NumberSelectorMode.BOX,
+                            unit_of_measurement="%",
+                        )
+                    )
+                }
+            ),
         )

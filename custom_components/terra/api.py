@@ -9,6 +9,8 @@ from typing import Any
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from yarl import URL
 
+from .const import BIRDNET_ENDPOINT
+
 _LOGGER = logging.getLogger(__name__)
 _TELEMETRY_RANGES = {
     "hardware": "hour",
@@ -36,8 +38,19 @@ class Overview:
     name: str
     firmware: str | None
     health: str
-    latest_bird: str | None
-    latest_bird_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Birdnet:
+    """Filtered BirdNET detections and summary for the past 24 hours."""
+
+    health: str
+    total: int
+    unique_species: int
+    latest_bird: str | None = None
+    latest_bird_at: datetime | None = None
+    latest_confidence: float | None = None
+    latest_scientific_name: str | None = None
 
 
 def portal_origin(value: str) -> URL:
@@ -109,28 +122,46 @@ class TerraClient:
             raise TerraAuthError("Terra portal session was rejected")
         return _parse_overview(data)
 
+    async def _optional_get(
+        self, endpoint: str, params: dict[str, str] | None
+    ) -> dict[str, Any] | None:
+        try:
+            status, data = await self._request("GET", endpoint, params=params)
+            if status == 200:
+                return data
+            _LOGGER.debug("Skipping Terra %s: HTTP %s", endpoint, status)
+        except TerraError as err:
+            _LOGGER.debug("Skipping Terra %s: %s", endpoint, err)
+        return None
+
     async def async_telemetry(self) -> dict[str, dict[str, Any]]:
         """Read optional endpoints with the session established by the overview."""
-
-        async def fetch(
-            endpoint: str, range_: str | None
-        ) -> tuple[str, dict[str, Any] | None]:
-            try:
-                status, data = await self._request(
-                    "GET", endpoint, params={"range": range_} if range_ else None
-                )
-                if status == 200:
-                    return endpoint, data
-                _LOGGER.debug("Skipping Terra %s: HTTP %s", endpoint, status)
-            except TerraError as err:
-                _LOGGER.debug("Skipping Terra %s: %s", endpoint, err)
-            return endpoint, None
-
         # Only the overview renews the session, so parallel reads cannot race to log in.
         responses = await asyncio.gather(
-            *(fetch(endpoint, range_) for endpoint, range_ in _TELEMETRY_RANGES.items())
+            *(
+                self._optional_get(endpoint, {"range": range_} if range_ else None)
+                for endpoint, range_ in _TELEMETRY_RANGES.items()
+            )
         )
-        return {endpoint: data for endpoint, data in responses if data is not None}
+        return {
+            endpoint: data
+            for endpoint, data in zip(_TELEMETRY_RANGES, responses, strict=True)
+            if data is not None
+        }
+
+    async def async_birdnet(self, minimum_confidence: float) -> Birdnet | None:
+        """Read the newest qualifying detection and the full filtered summary."""
+        threshold = minimum_confidence / 100
+        data = await self._optional_get(
+            BIRDNET_ENDPOINT,
+            {"range": "day", "limit": "1", "minConfidence": str(threshold)},
+        )
+        if data is not None:
+            try:
+                return _parse_birdnet(data, threshold)
+            except (KeyError, TypeError, ValueError):
+                _LOGGER.debug("Skipping Terra birdnet: invalid BirdNET data")
+        return None
 
 
 def _parse_overview(data: dict[str, Any]) -> Overview:
@@ -142,17 +173,6 @@ def _parse_overview(data: dict[str, Any]) -> Overview:
         if not isinstance(name, str):
             raise TypeError
         firmware = station.get("firmwareVersion")
-        birds = data["recentBirds"]
-        if not isinstance(birds, list):
-            raise TypeError
-        detections = []
-        for bird in birds:
-            detected_at = datetime.fromisoformat(bird["occurredAt"])
-            title = bird["title"]
-            if detected_at.tzinfo is None or not isinstance(title, str):
-                raise ValueError
-            detections.append((detected_at, title))
-        latest_at, latest = max(detections, default=(None, None))
     except (AttributeError, KeyError, TypeError, ValueError):
         raise TerraError("Invalid Terra overview data") from None
     return Overview(
@@ -160,6 +180,38 @@ def _parse_overview(data: dict[str, Any]) -> Overview:
         name or "Terra Station",
         firmware if isinstance(firmware, str) else None,
         health,
-        latest,
-        latest_at,
+    )
+
+
+def _parse_birdnet(data: dict[str, Any], threshold: float) -> Birdnet:
+    summary = data["summary"]
+    health = data["health"]["state"]
+    detections = data["detections"]
+    total, unique_species = summary["total"], summary["uniqueSpecies"]
+    if not isinstance(health, str) or not isinstance(detections, list):
+        raise TypeError
+    if type(total) is not int or type(unique_species) is not int:
+        raise TypeError
+    if not 0 <= unique_species <= total or bool(total) != bool(detections):
+        raise ValueError
+    if not detections:
+        return Birdnet(health, total, unique_species)
+    latest = detections[0]
+    name, scientific_name = latest["commonName"], latest["scientificName"]
+    confidence = latest["confidence"]
+    detected_at = datetime.fromisoformat(latest["detectedAt"])
+    if not isinstance(name, str) or not isinstance(scientific_name, str):
+        raise TypeError
+    if type(confidence) not in (int, float):
+        raise TypeError
+    if not threshold <= confidence <= 1 or detected_at.tzinfo is None:
+        raise ValueError
+    return Birdnet(
+        health,
+        total,
+        unique_species,
+        name,
+        detected_at,
+        round(confidence * 100, 2),
+        scientific_name,
     )

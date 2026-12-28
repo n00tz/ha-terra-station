@@ -22,14 +22,16 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_PORTAL_URL, DOMAIN
+from .api import Birdnet
+from .const import BIRDNET_ENDPOINT, CONF_PORTAL_URL
 from .coordinator import StationData, TerraConfigEntry, TerraCoordinator
+from .entity import TerraEntity
 
 type SensorValue = str | int | float | datetime | None
+
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,20 +81,43 @@ def _telemetry(
 MEASUREMENT = SensorStateClass.MEASUREMENT
 
 
+def _birdnet(
+    key: str,
+    value: Callable[[Birdnet], SensorValue],
+    *,
+    unit: str | None = None,
+    device_class: SensorDeviceClass | None = None,
+    category: EntityCategory | None = None,
+) -> TerraSensorDescription:
+    return TerraSensorDescription(
+        key=key,
+        translation_key=key,
+        endpoint=BIRDNET_ENDPOINT,
+        entity_category=category,
+        native_unit_of_measurement=unit,
+        device_class=device_class,
+        value=lambda data: value(data.birdnet) if data.birdnet is not None else None,
+    )
+
+
 SENSORS = (
     TerraSensorDescription(
         key="health", translation_key="health", value=lambda data: data.overview.health
     ),
-    TerraSensorDescription(
-        key="latest_bird",
-        translation_key="latest_bird",
-        value=lambda data: data.overview.latest_bird,
-    ),
-    TerraSensorDescription(
-        key="latest_bird_at",
-        translation_key="latest_bird_at",
+    _birdnet("latest_bird", lambda data: data.latest_bird),
+    _birdnet(
+        "latest_bird_at",
+        lambda data: data.latest_bird_at,
         device_class=SensorDeviceClass.TIMESTAMP,
-        value=lambda data: data.overview.latest_bird_at,
+    ),
+    _birdnet(
+        "latest_bird_confidence", lambda data: data.latest_confidence, unit=PERCENTAGE
+    ),
+    _birdnet("latest_bird_scientific_name", lambda data: data.latest_scientific_name),
+    _birdnet("birdnet_detections", lambda data: data.total),
+    _birdnet("birdnet_unique_species", lambda data: data.unique_species),
+    _birdnet(
+        "birdnet_status", lambda data: data.health, category=EntityCategory.DIAGNOSTIC
     ),
     _telemetry("hardware_status", "hardware", "state", numeric=False),
     _telemetry(
@@ -218,10 +243,9 @@ async def async_setup_entry(
     )
 
 
-class TerraSensor(CoordinatorEntity[TerraCoordinator], SensorEntity):
+class TerraSensor(TerraEntity, SensorEntity):
     """A read-only value associated with a Terra Station device."""
 
-    _attr_has_entity_name = True
     entity_description: TerraSensorDescription
 
     def __init__(
@@ -230,22 +254,15 @@ class TerraSensor(CoordinatorEntity[TerraCoordinator], SensorEntity):
         description: TerraSensorDescription,
         portal_url: str,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key, portal_url)
         self.entity_description = description
-        data = coordinator.data.overview
-        self._attr_unique_id = f"{data.station_id}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, data.station_id)},
-            name=data.name,
-            model="Terra Station",
-            sw_version=data.firmware,
-            configuration_url=portal_url,
-        )
 
     @property
     def available(self) -> bool:
         """Keep optional endpoint failures local to their sensors."""
         endpoint = self.entity_description.endpoint
+        if endpoint == BIRDNET_ENDPOINT:
+            return super().available and self.coordinator.data.birdnet is not None
         return super().available and (
             endpoint is None or endpoint in self.coordinator.data.telemetry
         )

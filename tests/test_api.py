@@ -1,7 +1,5 @@
 """Verify the portal client against a local HTTP server."""
 
-from datetime import UTC, datetime
-
 import pytest
 from aiohttp import ClientSession, CookieJar, web
 
@@ -17,10 +15,6 @@ from custom_components.terra.api import (
 async def test_poll_reuses_cookie_and_renews_it_once(aiohttp_server):
     logins = 0
     expected_cookie = "cookie-1"
-    birds = [
-        {"title": "Chickadee", "occurredAt": "2026-01-03T11:00:00Z"},
-        {"title": "Nuthatch", "occurredAt": "2026-01-03T11:30:00Z"},
-    ]
 
     async def login(request):
         nonlocal logins
@@ -37,7 +31,6 @@ async def test_poll_reuses_cookie_and_renews_it_once(aiohttp_server):
             {
                 "station": {"id": "test-station", "name": "Terra"},
                 "overall": "ok",
-                "recentBirds": birds,
             }
         )
 
@@ -49,16 +42,11 @@ async def test_poll_reuses_cookie_and_renews_it_once(aiohttp_server):
         client = TerraClient(session, server.make_url("/"), "test-password")
         data = await client.async_overview()
         assert data.station_id == "test-station"
-        assert data.latest_bird == "Nuthatch"
-        assert data.latest_bird_at == datetime(2026, 1, 3, 11, 30, tzinfo=UTC)
         assert await client.async_overview() == data
         assert logins == 1
 
         expected_cookie = "cookie-2"
-        birds.clear()
-        refreshed = await client.async_overview()
-        assert refreshed.latest_bird is None
-        assert refreshed.latest_bird_at is None
+        assert await client.async_overview() == data
         assert logins == 2
 
 

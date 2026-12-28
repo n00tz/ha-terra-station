@@ -1,5 +1,6 @@
 """Poll a Terra Station once per update for all entities."""
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -10,7 +11,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import Overview, TerraAuthError, TerraClient, TerraError
+from .api import Birdnet, Overview, TerraAuthError, TerraClient, TerraError
+from .const import CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
 
 type TerraConfigEntry = ConfigEntry[TerraCoordinator]
 
@@ -21,6 +23,7 @@ class StationData:
 
     overview: Overview
     telemetry: dict[str, dict[str, Any]]
+    birdnet: Birdnet | None
 
 
 class TerraCoordinator(DataUpdateCoordinator[StationData]):
@@ -47,4 +50,12 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
             raise UpdateFailed(str(err)) from err
         if overview.station_id != self.config_entry.unique_id:
             raise UpdateFailed("The portal URL returned a different Terra Station")
-        return StationData(overview, await self._client.async_telemetry())
+        telemetry, birdnet = await asyncio.gather(
+            self._client.async_telemetry(),
+            self._client.async_birdnet(
+                self.config_entry.options.get(
+                    CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
+                )
+            ),
+        )
+        return StationData(overview, telemetry, birdnet)
