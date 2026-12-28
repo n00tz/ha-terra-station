@@ -4,6 +4,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import cast
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -25,7 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import Birdnet
-from .const import BIRDNET_ENDPOINT, CONF_PORTAL_URL
+from .const import BIRDNET_ENDPOINT, CONF_PORTAL_URL, TerraPortalData
 from .coordinator import StationData, TerraConfigEntry, TerraCoordinator
 from .entity import TerraEntity
 
@@ -250,8 +251,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add the station sensors."""
+    portal_url = cast(TerraPortalData, entry.data)[CONF_PORTAL_URL]
     async_add_entities(
-        TerraSensor(entry.runtime_data, description, entry.data[CONF_PORTAL_URL])
+        TerraSensor(entry.runtime_data, description, portal_url)
         for description in SENSORS
     )
 

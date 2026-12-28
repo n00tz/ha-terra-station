@@ -3,12 +3,13 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from yarl import URL
 
 from .const import BIRDNET_ENDPOINT
+
+type PortalObject = dict[str, object]
 
 _TELEMETRY_RANGES = {
     "hardware": "hour",
@@ -75,7 +76,7 @@ async def async_probe_portal(session: ClientSession, origin: URL) -> bool:
         ) as response:
             if response.status != 401:
                 return False
-            data = await response.json()
+            data: object = await response.json()
     except (ClientError, TimeoutError, ValueError):
         return False
     return (
@@ -94,8 +95,14 @@ class TerraClient:
         self._password = password
 
     async def _request(
-        self, method: str, endpoint: str, **kwargs: Any
-    ) -> tuple[int, dict[str, Any]]:
+        self,
+        method: str,
+        endpoint: str,
+        *,
+        params: dict[str, str] | None = None,
+        json: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, PortalObject]:
         url = self._origin / "api" / "portal" / endpoint
         try:
             async with self._session.request(
@@ -103,14 +110,16 @@ class TerraClient:
                 url,
                 allow_redirects=False,
                 timeout=ClientTimeout(total=10),
-                **kwargs,
+                params=params,
+                json=json,
+                headers=headers,
             ) as response:
                 status = response.status
                 if status not in (200, 401, 403):
                     raise TerraError(f"Unexpected portal response: HTTP {status}")
                 if status != 200:
                     return status, {}
-                data = await response.json()
+                data: object = await response.json()
         except (ClientError, TimeoutError, ValueError):
             raise TerraError("Could not read the Terra portal response") from None
         if not isinstance(data, dict):
@@ -142,14 +151,14 @@ class TerraClient:
 
     async def _optional_get(
         self, endpoint: str, params: dict[str, str] | None
-    ) -> dict[str, Any] | None:
+    ) -> PortalObject | None:
         try:
             status, data = await self._request("GET", endpoint, params=params)
         except TerraError:
             return None
         return data if status == 200 else None
 
-    async def async_telemetry(self) -> dict[str, dict[str, Any]]:
+    async def async_telemetry(self) -> dict[str, PortalObject]:
         """Read optional endpoints with the session established by the overview."""
         # Only the overview renews the session, so parallel reads cannot race to log in.
         responses = await asyncio.gather(
@@ -179,11 +188,19 @@ class TerraClient:
         return None
 
 
-def _parse_overview(data: dict[str, Any]) -> Overview:
+def _portal_object(value: object) -> PortalObject:
+    if not isinstance(value, dict):
+        raise TypeError
+    return value
+
+
+def _parse_overview(data: PortalObject) -> Overview:
     try:
-        station = data["station"]
+        station = _portal_object(data["station"])
         station_id, name, health = station["id"], station["name"], data["overall"]
-        if not all(isinstance(value, str) and value for value in (station_id, health)):
+        if not isinstance(station_id, str) or not station_id:
+            raise ValueError
+        if not isinstance(health, str) or not health:
             raise ValueError
         if not isinstance(name, str):
             raise TypeError
@@ -198,9 +215,9 @@ def _parse_overview(data: dict[str, Any]) -> Overview:
     )
 
 
-def _parse_birdnet(data: dict[str, Any], threshold: float) -> Birdnet:
-    summary = data["summary"]
-    health = data["health"]["state"]
+def _parse_birdnet(data: PortalObject, threshold: float) -> Birdnet:
+    summary = _portal_object(data["summary"])
+    health = _portal_object(data["health"])["state"]
     detections = data["detections"]
     total, unique_species = summary["total"], summary["uniqueSpecies"]
     if not isinstance(health, str) or not isinstance(detections, list):
@@ -211,14 +228,19 @@ def _parse_birdnet(data: dict[str, Any], threshold: float) -> Birdnet:
         raise ValueError
     if not detections:
         return Birdnet(health, total, unique_species)
-    latest = detections[0]
+    latest = _portal_object(detections[0])
     name, scientific_name = latest["commonName"], latest["scientificName"]
     confidence = latest["confidence"]
-    detected_at = datetime.fromisoformat(latest["detectedAt"])
-    if not isinstance(name, str) or not isinstance(scientific_name, str):
+    timestamp = latest["detectedAt"]
+    if (
+        not isinstance(name, str)
+        or not isinstance(scientific_name, str)
+        or not isinstance(timestamp, str)
+    ):
         raise TypeError
-    if type(confidence) not in (int, float):
+    if type(confidence) is not int and type(confidence) is not float:
         raise TypeError
+    detected_at = datetime.fromisoformat(timestamp)
     if not threshold <= confidence <= 1 or detected_at.tzinfo is None:
         raise ValueError
     return Birdnet(

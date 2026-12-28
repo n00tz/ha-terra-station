@@ -1,12 +1,28 @@
 """Constants for the Terra Station integration."""
 
+from collections.abc import Mapping
+from typing import Final, NotRequired, ReadOnly, TypedDict, cast
+
 DOMAIN = "terra"
-CONF_PORTAL_URL = "portal_url"
-CONF_DISCOVERY_MAC = "discovery_mac"
+CONF_PORTAL_URL: Final = "portal_url"
+CONF_DISCOVERY_MAC: Final = "discovery_mac"
 CONF_MIN_CONFIDENCE = "minimum_confidence"
 DEFAULT_MIN_CONFIDENCE = 50
 BIRDNET_ENDPOINT = "birdnet"
 WRONG_STATION = "wrong_station"
+
+
+class TerraPortalData(TypedDict):
+    """Fields saved by the validated Terra config flow."""
+
+    portal_url: ReadOnly[str]
+    password: ReadOnly[str]
+    discovery_mac: NotRequired[ReadOnly[str]]
+
+
+def minimum_confidence(options: Mapping[str, object]) -> float:
+    """Return the confidence validated by the options flow, or its default."""
+    return cast(float, options.get(CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE))
 
 
 def wrong_station_issue(entry_id: str) -> str:

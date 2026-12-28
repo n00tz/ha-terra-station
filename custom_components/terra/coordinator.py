@@ -4,7 +4,6 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -12,13 +11,19 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import Birdnet, Overview, TerraAuthError, TerraClient, TerraError
+from .api import (
+    Birdnet,
+    Overview,
+    PortalObject,
+    TerraAuthError,
+    TerraClient,
+    TerraError,
+)
 from .const import (
     BIRDNET_ENDPOINT,
-    CONF_MIN_CONFIDENCE,
-    DEFAULT_MIN_CONFIDENCE,
     DOMAIN,
     WRONG_STATION,
+    minimum_confidence,
     wrong_station_issue,
 )
 
@@ -32,7 +37,7 @@ class StationData:
     """The overview and optional telemetry from one poll."""
 
     overview: Overview
-    telemetry: dict[str, dict[str, Any]]
+    telemetry: dict[str, PortalObject]
     birdnet: Birdnet | None
 
     @property
@@ -46,6 +51,8 @@ class StationData:
 
 class TerraCoordinator(DataUpdateCoordinator[StationData]):
     """Maintain the latest overview and telemetry."""
+
+    config_entry: TerraConfigEntry
 
     def __init__(
         self, hass: HomeAssistant, entry: TerraConfigEntry, client: TerraClient
@@ -86,11 +93,7 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
         ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         telemetry, birdnet = await asyncio.gather(
             self._client.async_telemetry(),
-            self._client.async_birdnet(
-                self.config_entry.options.get(
-                    CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
-                )
-            ),
+            self._client.async_birdnet(minimum_confidence(self.config_entry.options)),
         )
         data = StationData(overview, telemetry, birdnet)
         if self.data is not None:

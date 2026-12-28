@@ -2,7 +2,7 @@
 
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
+from .const import minimum_confidence
 from .coordinator import TerraConfigEntry
 
 
@@ -14,9 +14,7 @@ async def async_get_config_entry_diagnostics(
     data = coordinator.data
     return {
         "firmware": data.overview.firmware,
-        "minimum_confidence": entry.options.get(
-            CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
-        ),
+        "minimum_confidence": minimum_confidence(entry.options),
         "last_update_success": coordinator.last_update_success,
         "last_successful_poll": {
             "telemetry_endpoints": sorted(data.telemetry),

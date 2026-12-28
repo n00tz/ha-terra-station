@@ -1,13 +1,13 @@
 """Set up a Terra Station using its existing local portal password."""
 
 import re
-from typing import Any
+from typing import cast
 
 import voluptuous as vol
 from aiohttp import CookieJar, DummyCookieJar
 from homeassistant.config_entries import (
-    ConfigEntry,
     ConfigFlow,
+    ConfigFlowContext,
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
@@ -37,9 +37,11 @@ from .const import (
     CONF_DISCOVERY_MAC,
     CONF_MIN_CONFIDENCE,
     CONF_PORTAL_URL,
-    DEFAULT_MIN_CONFIDENCE,
     DOMAIN,
+    TerraPortalData,
+    minimum_confidence,
 )
+from .coordinator import TerraConfigEntry
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 PORTAL_HTTP_PORT = 80
@@ -49,49 +51,58 @@ WORKSTATION_NAME = re.compile(
 )
 
 
+class TerraFlowContext(ConfigFlowContext, total=False):
+    """Track an in-progress discovery by its announced hardware address."""
+
+    discovery_mac: str
+
+
 class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle UI setup and password changes."""
 
     _discovered_url: str
     _discovered_mac: str
+    context: TerraFlowContext
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlowWithReload:
+    def async_get_options_flow(config_entry: TerraConfigEntry) -> OptionsFlowWithReload:
         """Offer a per-station BirdNET confidence threshold."""
         return TerraOptionsFlow()
 
-    async def _validate(self, data: dict[str, Any]) -> Overview:
+    async def _validate(self, url: str, password: str) -> Overview:
         session = async_create_clientsession(
             self.hass, auto_cleanup=False, cookie_jar=CookieJar(unsafe=True)
         )
         try:
             return await TerraClient(
-                session, portal_origin(data[CONF_PORTAL_URL]), data[CONF_PASSWORD]
+                session, portal_origin(url), password
             ).async_overview()
         finally:
             session.detach()
 
     async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
         """Set up a station by URL and password."""
         return await self._async_portal_form("user", user_input)
 
     async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
         """Validate a new URL and password for the same station."""
         return await self._async_portal_form("reconfigure", user_input)
 
     async def _async_portal_form(
-        self, step_id: str, user_input: dict[str, Any] | None
+        self, step_id: str, user_input: dict[str, str] | None
     ) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry() if step_id == "reconfigure" else None
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                overview = await self._validate(user_input)
+                overview = await self._validate(
+                    user_input[CONF_PORTAL_URL], user_input[CONF_PASSWORD]
+                )
             except ValueError:
                 errors[CONF_PORTAL_URL] = "invalid_url"
             except TerraAuthError:
@@ -116,7 +127,8 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         if entry is not None:
             schema = self.add_suggested_values_to_schema(
-                schema, {CONF_PORTAL_URL: entry.data[CONF_PORTAL_URL]}
+                schema,
+                {CONF_PORTAL_URL: cast(TerraPortalData, entry.data)[CONF_PORTAL_URL]},
             )
         return self.async_show_form(
             step_id=step_id,
@@ -142,7 +154,7 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
         context = {"discovery_mac": self._discovered_mac}
         if self._async_in_progress(include_uninitialized=True, match_context=context):
             return self.async_abort(reason="already_in_progress")
-        self.context.update(context)
+        self.context["discovery_mac"] = self._discovered_mac
 
         self._async_abort_entries_match({CONF_PORTAL_URL: self._discovered_url})
         session = async_create_clientsession(
@@ -166,7 +178,7 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_discovery_confirm()
 
     async def async_step_discovery_confirm(
-        self, user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
         """Bind the discovered network identity only after an authenticated setup."""
         errors: dict[str, str] = {}
@@ -177,7 +189,9 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_DISCOVERY_MAC: self._discovered_mac,
             }
             try:
-                overview = await self._validate(data)
+                overview = await self._validate(
+                    data[CONF_PORTAL_URL], data[CONF_PASSWORD]
+                )
             except TerraAuthError:
                 errors["base"] = "invalid_auth"
             except TerraError:
@@ -193,19 +207,24 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+    async def async_step_reauth(
+        self, entry_data: dict[str, object]
+    ) -> ConfigFlowResult:
         """Handle a rejected station password."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, str] | None = None
     ) -> ConfigFlowResult:
         """Verify and save the replacement password."""
         entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                overview = await self._validate({**entry.data, **user_input})
+                overview = await self._validate(
+                    cast(TerraPortalData, entry.data)[CONF_PORTAL_URL],
+                    user_input[CONF_PASSWORD],
+                )
             except TerraAuthError:
                 errors["base"] = "invalid_auth"
             except TerraError:
@@ -226,17 +245,20 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
 class TerraOptionsFlow(OptionsFlowWithReload):
     """Configure how Home Assistant filters BirdNET detections."""
 
+    @property
+    def config_entry(self) -> TerraConfigEntry:
+        """Return the Terra entry managed by the Home Assistant options flow."""
+        return cast(TerraConfigEntry, super().config_entry)
+
     async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
+        self, user_input: dict[str, float] | None = None
     ) -> ConfigFlowResult:
         """Save the minimum confidence as a percentage."""
         if user_input is not None:
             return self.async_create_entry(
                 data={**self.config_entry.options, **user_input}
             )
-        minimum = self.config_entry.options.get(
-            CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
-        )
+        minimum = minimum_confidence(self.config_entry.options)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

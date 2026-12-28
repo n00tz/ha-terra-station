@@ -95,6 +95,12 @@ rules:
     comment: The sole device is removed with its station config entry; a temporarily offline station is kept.
 
   # Platinum
-  async-dependency: done
-  inject-websession: done
-  strict-typing: todo
+  async-dependency:
+    status: done
+    comment: The in-tree aiohttp client performs all device I/O asynchronously and declares no additional I/O library.
+  inject-websession:
+    status: done
+    comment: Home Assistant creates and supplies sessions using its connector; each station gets a separate cookie jar and discovery gets a dummy jar.
+  strict-typing:
+    status: done
+    comment: The standalone repository runs strict mypy in CI for all integration modules, including the in-tree client, and uses typed config entries.

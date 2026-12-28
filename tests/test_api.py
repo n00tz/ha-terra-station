@@ -115,6 +115,13 @@ async def test_discovery_probe_rejects_redirects_and_invalid_json(
         (200, None, TerraError, "Could not read the Terra portal response"),
         (200, [], TerraError, "Expected a JSON object"),
         (200, {"station": {}, "overall": "ok"}, TerraError, "Invalid Terra overview"),
+        (200, {"station": [], "overall": "ok"}, TerraError, "Invalid Terra overview"),
+        (
+            200,
+            {"station": {"id": "test-station", "name": "Terra"}, "overall": None},
+            TerraError,
+            "Invalid Terra overview",
+        ),
         (
             200,
             {"station": {"id": "", "name": "Terra"}, "overall": "ok"},
@@ -165,9 +172,11 @@ async def test_overview_rejects_bad_responses(
         (200, {"health": {"state": True}}, {}),
         (200, {"summary": {"total": True, "uniqueSpecies": 1}}, {}),
         (200, {"summary": {"total": 0, "uniqueSpecies": 1}}, {}),
+        (200, {"detections": [None]}, {}),
         (200, {}, {"commonName": None}),
         (200, {}, {"confidence": "0.9"}),
         (200, {}, {"confidence": 0.49}),
+        (200, {}, {"detectedAt": 1767438000}),
         (200, {}, {"detectedAt": "2026-01-03T11:00:00"}),
     ],
 )

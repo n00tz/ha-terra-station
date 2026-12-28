@@ -1,7 +1,8 @@
 """Verify the station config flow, including recovery from errors."""
 
+import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import ip_address
 
 import pytest
@@ -29,6 +30,7 @@ class Portal:
     station_id: str = "station-123"
     online: bool = True
     cookie: str = "session-1"
+    seen_cookies: list[str | None] = field(default_factory=list)
 
     def credentials(self):
         return {"portal_url": self.url, "password": self.password}
@@ -66,7 +68,9 @@ async def make_portal(aiohttp_server, host="127.0.0.1"):
     async def overview(request):
         if not station.online:
             return web.Response(status=503)
-        if request.cookies.get("session") != station.cookie:
+        cookie = request.cookies.get("session")
+        station.seen_cookies.append(cookie)
+        if cookie != station.cookie:
             return web.json_response({"code": "session_expired"}, status=401)
         return web.json_response(
             {"station": {"id": station.station_id, "name": "Backyard"}, "overall": "ok"}
@@ -141,6 +145,26 @@ async def test_duplicate_station_aborts(hass, portal):
     assert duplicate["type"] is FlowResultType.ABORT
     assert duplicate["reason"] == "already_configured"
     assert hass.config_entries.async_entries("terra") == [entry]
+
+
+@pytest.mark.asyncio
+async def test_stations_on_same_host_keep_session_cookies_isolated(
+    hass, portal, aiohttp_server
+):
+    other_portal = await make_portal(aiohttp_server)
+    other_portal.station_id = "station-456"
+    other_portal.cookie = "independent-session"
+    assert URL(portal.url).host == URL(other_portal.url).host
+    first = await finish_setup(hass, portal, await start_setup(hass))
+    second = await finish_setup(hass, other_portal, await start_setup(hass))
+
+    portal.seen_cookies.clear()
+    other_portal.seen_cookies.clear()
+    await asyncio.gather(
+        first.runtime_data.async_refresh(), second.runtime_data.async_refresh()
+    )
+    assert portal.seen_cookies == [portal.cookie]
+    assert other_portal.seen_cookies == [other_portal.cookie]
 
 
 @pytest.mark.asyncio

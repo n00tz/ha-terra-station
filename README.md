@@ -169,6 +169,11 @@ automation triggers and conditions.
 | `docs-data-update`, `docs-examples`, `docs-known-limitations`, `docs-supported-devices`, `docs-supported-functions`, `docs-troubleshooting`, `docs-use-cases` | See [sensors](#sensors), [the automation example](#automation-example), and [troubleshooting](#troubleshooting). |
 | `dynamic-devices`, `stale-devices` | Exempt: each entry owns one station and no child devices; removing the entry removes its device. |
 
+| Platinum rules | Evidence |
+| --- | --- |
+| `async-dependency`, `inject-websession` | The [in-tree client](custom_components/terra/api.py) awaits `aiohttp` requests on Home Assistant's event loop. Home Assistant supplies the session and connector, with one cookie jar per station and no cookie storage for discovery probes. The [flow tests](tests/test_config_flow.py) verify that two stations on the same host do not share cookies. |
+| `strict-typing` | [Strict mypy](mypy.ini) checks every integration module in [CI](.github/workflows/validate.yml), including the bundled client. Home Assistant's config entry runtime data is typed, and the client narrows decoded portal data before using it. To run locally with the CI dependencies installed, run `python -m mypy` from the repository root. |
+
 ## Publishing
 
 The manifest assumes the public repository will be `n00tz/terra`. If you
