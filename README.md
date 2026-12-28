@@ -1,5 +1,11 @@
 # Terra Station for Home Assistant
 
+[![CI: HACS, hassfest, and tests](https://github.com/n00tz/ha-terra-station/actions/workflows/validate.yml/badge.svg?branch=main&event=push)](https://github.com/n00tz/ha-terra-station/actions/workflows/validate.yml?query=branch%3Amain)
+[![Latest GitHub release](https://img.shields.io/github/v/release/n00tz/ha-terra-station?label=Release)](https://github.com/n00tz/ha-terra-station/releases/latest)
+[![Home Assistant 2026.3 or later](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-18BCF2?logo=home-assistant&logoColor=white)](#install-with-hacs)
+[![HACS custom repository](https://img.shields.io/badge/HACS-Custom%20repository-41BDF5?logo=home-assistant-community-store&logoColor=white)](#install-with-hacs)
+[![MIT license](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
 An unofficial, read-only integration for the Terra Station local portal. It
 polls the station directly over your network; it does not use Terra's cloud.
 
