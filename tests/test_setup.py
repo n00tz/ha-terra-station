@@ -52,7 +52,13 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
                 "uptimeSeconds": 120,
             },
         },
-        "storage": {"volume": {"state": "ok", "freeBytes": 1024, "usedBytes": 512}},
+        "storage": {
+            "volume": {
+                "state": "ok",
+                "freeBytes": 28_750_000_000,
+                "usedBytes": 3_125_000_000,
+            }
+        },
         "audio": {
             "state": "ok",
             "current": {"leftRmsDbfs": -36, "rightRmsDbfs": -40, "clippingPercent": 0},
@@ -82,7 +88,12 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         assert request.cookies.get("session") == "test-session"
         return web.json_response(
             {
-                "station": {"id": "test-station", "name": "Backyard"},
+                "station": {
+                    "id": "test-station",
+                    "name": "Backyard",
+                    "firmwareVersion": "4.36",
+                    "portalVersion": "3.0.0",
+                },
                 "overall": "ok",
                 "recentBirds": [
                     {"title": "Sparrow", "occurredAt": "2026-01-03T11:30:00Z"}
@@ -168,7 +179,19 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         assert cpu.state == "42.5"
         assert cpu.attributes["unit_of_measurement"] == "°C"
         assert float(states.get("sensor.backyard_cpu_usage").state) == 0
-        assert float(states.get("sensor.backyard_free_storage").state) == 1024
+        for storage_id, expected_gb in (
+            ("sensor.backyard_free_storage", 28.75),
+            ("sensor.backyard_used_storage", 3.125),
+        ):
+            storage = states.get(storage_id)
+            assert float(storage.state) == expected_gb
+            assert storage.attributes["unit_of_measurement"] == "GB"
+            assert (
+                registry.async_get(storage_id).options["sensor"][
+                    "suggested_display_precision"
+                ]
+                == 2
+            )
         assert float(states.get("sensor.backyard_left_audio_level_rms").state) == -36
         assert states.get("sensor.backyard_gps_satellites").state == "unknown"
         assert states.get("sensor.backyard_434_mhz_radio_status").state == "ok"
@@ -215,6 +238,15 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         assert reads == Counter(dict.fromkeys(telemetry, 5))
         assert logins == 2  # One for config validation and one for the polling session.
 
+        used_storage_id = "sensor.backyard_used_storage"
+        registry.async_update_entity_options(
+            used_storage_id, "sensor", {"unit_of_measurement": "B"}
+        )
+        await hass.async_block_till_done()
+        used_storage = states.get(used_storage_id)
+        assert float(used_storage.state) == 3_125_000_000
+        assert used_storage.attributes["unit_of_measurement"] == "B"
+
         for minimum in (70, 100):
             options = await hass.config_entries.options.async_init(entry.entry_id)
             saved = await hass.config_entries.options.async_configure(
@@ -247,7 +279,8 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         )
 
         assert await async_get_config_entry_diagnostics(hass, entry) == {
-            "firmware": None,
+            "firmware": "4.36",
+            "portal_version": "3.0.0",
             "minimum_confidence": 100,
             "last_update_success": True,
             "last_successful_poll": {

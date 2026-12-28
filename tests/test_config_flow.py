@@ -31,6 +31,7 @@ class Portal:
     online: bool = True
     cookie: str = "session-1"
     seen_cookies: list[str | None] = field(default_factory=list)
+    versions: dict[str, object] = field(default_factory=dict)
 
     def credentials(self):
         return {"portal_url": self.url, "password": self.password}
@@ -73,7 +74,14 @@ async def make_portal(aiohttp_server, host="127.0.0.1"):
         if cookie != station.cookie:
             return web.json_response({"code": "session_expired"}, status=401)
         return web.json_response(
-            {"station": {"id": station.station_id, "name": "Backyard"}, "overall": "ok"}
+            {
+                "station": {
+                    "id": station.station_id,
+                    "name": "Backyard",
+                    **station.versions,
+                },
+                "overall": "ok",
+            }
         )
 
     app = web.Application()
@@ -145,6 +153,27 @@ async def test_duplicate_station_aborts(hass, portal):
     assert duplicate["type"] is FlowResultType.ABORT
     assert duplicate["reason"] == "already_configured"
     assert hass.config_entries.async_entries("terra") == [entry]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("versions", "software_version"),
+    [
+        ({"firmwareVersion": "4.36", "portalVersion": "3.0.0"}, "4.36 (Portal 3.0.0)"),
+        ({"firmwareVersion": "4.36", "portalVersion": 300}, "4.36"),
+        ({"firmwareVersion": "4.36", "portalVersion": " "}, "4.36"),
+        ({"portalVersion": "3.0.0"}, "Portal 3.0.0"),
+    ],
+)
+async def test_device_software_version(hass, portal, versions, software_version):
+    portal.versions = versions
+    await finish_setup(hass, portal, await start_setup(hass))
+
+    device = dr.async_get(hass).async_get_device(
+        identifiers={("terra", portal.station_id)}
+    )
+    assert device is not None
+    assert device.sw_version == software_version
 
 
 @pytest.mark.asyncio

@@ -9,11 +9,12 @@ from .coordinator import TerraConfigEntry
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: TerraConfigEntry
 ) -> dict[str, object]:
-    """Return firmware and endpoint availability without private station data."""
+    """Return software versions and endpoint availability without private data."""
     coordinator = entry.runtime_data
     data = coordinator.data
     return {
         "firmware": data.overview.firmware,
+        "portal_version": data.overview.portal_version,
         "minimum_confidence": minimum_confidence(entry.options),
         "last_update_success": coordinator.last_update_success,
         "last_successful_poll": {

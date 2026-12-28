@@ -37,6 +37,7 @@ class Overview:
     name: str
     firmware: str | None
     health: str
+    portal_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,7 @@ def _parse_overview(data: PortalObject) -> Overview:
         if not isinstance(name, str):
             raise TypeError
         firmware = station.get("firmwareVersion")
+        portal_version = station.get("portalVersion")
     except (AttributeError, KeyError, TypeError, ValueError):
         raise TerraError("Invalid Terra overview data") from None
     return Overview(
@@ -212,6 +214,7 @@ def _parse_overview(data: PortalObject) -> Overview:
         name or "Terra Station",
         firmware if isinstance(firmware, str) else None,
         health,
+        (portal_version.strip() or None) if isinstance(portal_version, str) else None,
     )
 
 

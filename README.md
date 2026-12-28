@@ -59,6 +59,10 @@ Uptime and the two valid radio frame counters are disabled by default on new
 installations. Enable them from the device's entity list if you need them.
 Existing entity preferences are unchanged.
 
+Free and used storage default to gigabytes (GB) with two decimal places. If
+existing storage sensors still show bytes, open each sensor's settings in
+Home Assistant and change its **Unit of measurement** to **GB**.
+
 ### Bird confidence filter
 
 The default minimum is **50%**, inclusive. To change it, open **Settings →
@@ -111,8 +115,10 @@ station settings.
   and that your confidence threshold does not exclude them.
 - **Some sensors unavailable:** Open the Local Portal to check the affected
   subsystem. In Home Assistant, download diagnostics from Terra Station's
-  integration menu to check firmware and endpoint availability. The file
-  excludes credentials, addresses, identifiers and raw station data.
+  integration menu to check the firmware version, portal version, and endpoint
+  availability. The versions are also shown together in **Device info** when
+  the station reports both. Diagnostics exclude credentials, addresses,
+  identifiers and raw station data.
 - **Checking logs:** Home Assistant logs station-wide failures and recovery
   once per outage. To see outages and recovery for individual endpoints, set
   `custom_components.terra.coordinator` to `info` in the Home Assistant logger

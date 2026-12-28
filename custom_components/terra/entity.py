@@ -17,12 +17,18 @@ class TerraEntity(CoordinatorEntity[TerraCoordinator]):
     ) -> None:
         super().__init__(coordinator)
         station = coordinator.data.overview
+        software_version = station.firmware
+        if station.portal_version:
+            portal = f"Portal {station.portal_version}"
+            software_version = (
+                f"{software_version} ({portal})" if software_version else portal
+            )
         self._attr_unique_id = f"{station.station_id}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, station.station_id)},
             name=station.name,
             manufacturer="Terra",
             model="Terra Station",
-            sw_version=station.firmware,
+            sw_version=software_version,
             configuration_url=portal_url,
         )
