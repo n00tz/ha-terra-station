@@ -176,7 +176,7 @@ automation triggers and conditions.
 
 ## Publishing
 
-The manifest assumes the public repository will be `n00tz/terra`. If you
+The manifest assumes the public repository will be `n00tz/ha-terra-station`. If you
 publish elsewhere, update `documentation`, `issue_tracker` and `codeowners`
 in `custom_components/terra/manifest.json`. Make the GitHub repository public
 and add a description and topics (for example `home-assistant` and `hacs`).
