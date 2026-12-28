@@ -21,16 +21,25 @@ Home Assistant's `configuration.yaml`, then restart and follow steps 4–5.
 
 ## Sensors
 
-| Sensor | What it reports |
+| Portal endpoint | Sensors |
 | --- | --- |
-| Health | The station's overall status as reported by its portal |
-| Latest bird | Name of the most recent detection shown by the overview |
-| Latest bird detected at | Timestamp of that detection |
+| Overview | Overall health, latest bird, detection timestamp |
+| Hardware | Status, CPU temperature and usage, memory usage, uptime |
+| Storage | Status, free space, used space |
+| Audio | Status, left and right RMS levels (dBFS), clipping percentage |
+| GPS | Fix status, satellite count, altitude, horizontal accuracy |
+| Radio | Receiver status and valid frame counts for 2.4 GHz and 434 MHz |
+| Network | Network status, internet reachability, Wi-Fi signal and link speed |
 
-The integration fetches one overview every 30 seconds. The bird sensors are
-unknown when the overview has no recent detections; they are not a complete
-detection history. The integration renews the portal session when it expires
-and prompts for a new password if authentication fails.
+Every 30 seconds, the integration fetches the overview and polls each telemetry
+endpoint once. The additional sensors appear under the device's diagnostics.
+If an optional endpoint fails, only its sensors become unavailable. Missing
+readings, such as a GPS sample without a fix, appear as unknown. The integration
+does not expose GPS coordinates or Wi-Fi network names as entities.
+
+The bird sensors are unknown when the overview has no recent detections; they
+are not a complete detection history. The integration renews the portal session
+when it expires and prompts for a new password if authentication fails.
 
 **Network security:** On a plain HTTP portal, the password and session cookie
 are sent without transport encryption. Use only a trusted LAN and do not

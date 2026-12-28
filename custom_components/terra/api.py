@@ -1,11 +1,23 @@
 """Read-only client for the Terra Station local portal."""
 
+import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from yarl import URL
+
+_LOGGER = logging.getLogger(__name__)
+_TELEMETRY_RANGES = {
+    "hardware": "hour",
+    "storage": None,
+    "audio": "minutes15",
+    "gps": "hour",
+    "radio": "hour",
+    "network": None,
+}
 
 
 class TerraError(Exception):
@@ -96,6 +108,29 @@ class TerraClient:
         if status != 200:
             raise TerraAuthError("Terra portal session was rejected")
         return _parse_overview(data)
+
+    async def async_telemetry(self) -> dict[str, dict[str, Any]]:
+        """Read optional endpoints with the session established by the overview."""
+
+        async def fetch(
+            endpoint: str, range_: str | None
+        ) -> tuple[str, dict[str, Any] | None]:
+            try:
+                status, data = await self._request(
+                    "GET", endpoint, params={"range": range_} if range_ else None
+                )
+                if status == 200:
+                    return endpoint, data
+                _LOGGER.debug("Skipping Terra %s: HTTP %s", endpoint, status)
+            except TerraError as err:
+                _LOGGER.debug("Skipping Terra %s: %s", endpoint, err)
+            return endpoint, None
+
+        # Only the overview renews the session, so parallel reads cannot race to log in.
+        responses = await asyncio.gather(
+            *(fetch(endpoint, range_) for endpoint, range_ in _TELEMETRY_RANGES.items())
+        )
+        return {endpoint: data for endpoint, data in responses if data is not None}
 
 
 def _parse_overview(data: dict[str, Any]) -> Overview:

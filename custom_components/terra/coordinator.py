@@ -1,7 +1,9 @@
 """Poll a Terra Station once per update for all entities."""
 
 import logging
+from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -13,8 +15,16 @@ from .api import Overview, TerraAuthError, TerraClient, TerraError
 type TerraConfigEntry = ConfigEntry[TerraCoordinator]
 
 
-class TerraCoordinator(DataUpdateCoordinator[Overview]):
-    """Maintain the latest overview."""
+@dataclass(frozen=True)
+class StationData:
+    """The overview and optional telemetry from one poll."""
+
+    overview: Overview
+    telemetry: dict[str, dict[str, Any]]
+
+
+class TerraCoordinator(DataUpdateCoordinator[StationData]):
+    """Maintain the latest overview and telemetry."""
 
     def __init__(
         self, hass: HomeAssistant, entry: TerraConfigEntry, client: TerraClient
@@ -28,7 +38,7 @@ class TerraCoordinator(DataUpdateCoordinator[Overview]):
         )
         self._client = client
 
-    async def _async_update_data(self) -> Overview:
+    async def _async_update_data(self) -> StationData:
         try:
             overview = await self._client.async_overview()
         except TerraAuthError as err:
@@ -37,4 +47,4 @@ class TerraCoordinator(DataUpdateCoordinator[Overview]):
             raise UpdateFailed(str(err)) from err
         if overview.station_id != self.config_entry.unique_id:
             raise UpdateFailed("The portal URL returned a different Terra Station")
-        return overview
+        return StationData(overview, await self._client.async_telemetry())

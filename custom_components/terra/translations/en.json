@@ -31,7 +31,31 @@
     "sensor": {
       "health": {"name": "Health"},
       "latest_bird": {"name": "Latest bird"},
-      "latest_bird_at": {"name": "Latest bird detected at"}
+      "latest_bird_at": {"name": "Latest bird detected at"},
+      "hardware_status": {"name": "Hardware status"},
+      "cpu_temperature": {"name": "CPU temperature"},
+      "cpu_usage": {"name": "CPU usage"},
+      "memory_usage": {"name": "Memory usage"},
+      "uptime": {"name": "Uptime"},
+      "storage_status": {"name": "Storage status"},
+      "storage_free": {"name": "Free storage"},
+      "storage_used": {"name": "Used storage"},
+      "audio_status": {"name": "Audio status"},
+      "left_audio_level": {"name": "Left audio level (RMS)"},
+      "right_audio_level": {"name": "Right audio level (RMS)"},
+      "audio_clipping": {"name": "Audio clipping"},
+      "gps_status": {"name": "GPS status"},
+      "gps_satellites": {"name": "GPS satellites"},
+      "gps_altitude": {"name": "GPS altitude"},
+      "gps_accuracy": {"name": "GPS horizontal accuracy"},
+      "radio_24_status": {"name": "2.4 GHz radio status"},
+      "radio_24_frames": {"name": "2.4 GHz valid radio frames"},
+      "radio_434_status": {"name": "434 MHz radio status"},
+      "radio_434_frames": {"name": "434 MHz valid radio frames"},
+      "network_status": {"name": "Network status"},
+      "internet_status": {"name": "Internet reachability"},
+      "wifi_signal": {"name": "Wi-Fi signal strength"},
+      "wifi_link_speed": {"name": "Wi-Fi link speed"}
     }
   }
 }
