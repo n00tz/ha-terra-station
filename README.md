@@ -114,7 +114,20 @@ your configuration directory and restart instead.
 [Home Assistant integration quality rules](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules).
 This is a self-assessment for a custom integration, not an official tier.
 CI runs the HACS and hassfest validators and publishes a per-module coverage
-report in the test log.
+report in the test log. It requires **100% branch-aware coverage** of the
+config flow.
+
+| Bronze rules | Evidence |
+| --- | --- |
+| `brands` | Home Assistant 2026.3+ [loads custom integration images locally](https://contributors.home-assistant.io/blog/2026/02/24/brands-proxy-api/). The [brand test](tests/test_brand.py) checks that Home Assistant serves the packaged 256 px and 512 px icons and uses the square icon as the logo fallback. The artwork is unofficial; no Core brands submission is claimed. |
+| `config-flow`, `config-flow-test-coverage`, `test-before-configure`, `test-before-setup`, `unique-config-entry` | The [flow tests](tests/test_config_flow.py) use a real Home Assistant config flow and a test portal. They cover connection and password failures, invalid URLs, recovery in the same form, station identity, duplicate entries, offline setup retries, and reauthentication. The [setup test](tests/test_setup.py) changes the BirdNET option in the UI flow and checks the resulting sensor values. |
+| `appropriate-polling`, `common-modules`, `entity-event-setup`, `entity-unique-id`, `has-entity-name`, `runtime-data` | A shared [coordinator](custom_components/terra/coordinator.py) polls once per endpoint every 30 seconds; entities use Home Assistant's coordinator listener lifecycle. The shared [entity base](custom_components/terra/entity.py) uses station-scoped IDs and device-relative names. The [setup test](tests/test_setup.py) verifies the request count, entity identity, refresh, and unload through the config entry's runtime coordinator. |
+| `dependency-transparency` | The [manifest](custom_components/terra/manifest.json) declares no additional packages; runtime code uses Home Assistant's installed dependencies. CI tests against the minimum supported Home Assistant release. |
+| `docs-high-level-description`, `docs-installation-instructions`, `docs-removal-instructions` | See the overview, [installation](#install-with-hacs), and [uninstall](#uninstall) sections above. |
+
+Terra Station is read-only and registers no custom actions, conditions, or
+triggers. Its sensors can still be used with Home Assistant's standard
+automation triggers and conditions.
 
 ## Publishing
 

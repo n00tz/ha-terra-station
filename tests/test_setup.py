@@ -10,6 +10,7 @@ from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components.network import async_get_adapters
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry
 
 from custom_components.terra.diagnostics import async_get_config_entry_diagnostics
 
@@ -145,6 +146,12 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
         entry = result["result"]
         await hass.async_block_till_done()
         assert entry.state is config_entries.ConfigEntryState.LOADED
+        assert entry.unique_id == "test-station"
+        registry = entity_registry.async_get(hass)
+        assert (
+            registry.async_get_entity_id("sensor", "terra", "test-station_latest_bird")
+            == "sensor.backyard_latest_bird"
+        )
         states = hass.states
         assert states.get("sensor.backyard_health").state == "ok"
         assert birdnet_queries == [0.5]
