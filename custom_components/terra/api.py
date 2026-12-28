@@ -1,7 +1,6 @@
 """Read-only client for the Terra Station local portal."""
 
 import asyncio
-import logging
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -11,7 +10,6 @@ from yarl import URL
 
 from .const import BIRDNET_ENDPOINT
 
-_LOGGER = logging.getLogger(__name__)
 _TELEMETRY_RANGES = {
     "hardware": "hour",
     "storage": None,
@@ -127,12 +125,9 @@ class TerraClient:
     ) -> dict[str, Any] | None:
         try:
             status, data = await self._request("GET", endpoint, params=params)
-            if status == 200:
-                return data
-            _LOGGER.debug("Skipping Terra %s: HTTP %s", endpoint, status)
-        except TerraError as err:
-            _LOGGER.debug("Skipping Terra %s: %s", endpoint, err)
-        return None
+        except TerraError:
+            return None
+        return data if status == 200 else None
 
     async def async_telemetry(self) -> dict[str, dict[str, Any]]:
         """Read optional endpoints with the session established by the overview."""
@@ -160,7 +155,7 @@ class TerraClient:
             try:
                 return _parse_birdnet(data, threshold)
             except (KeyError, TypeError, ValueError):
-                _LOGGER.debug("Skipping Terra birdnet: invalid BirdNET data")
+                return None
         return None
 
 

@@ -1,5 +1,6 @@
 """Exercise a Terra config entry in Home Assistant."""
 
+import logging
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -16,7 +17,7 @@ from custom_components.terra.diagnostics import async_get_config_entry_diagnosti
 
 
 @pytest.mark.asyncio
-async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
+async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, caplog):
     logins = 0
     reads = Counter()
     failed_endpoint = None
@@ -176,15 +177,33 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server):
 
         failed_endpoint = "audio"
         telemetry["gps"]["current"] = {"satellites": 8}
-        await entry.runtime_data.async_refresh()
-        assert states.get("sensor.backyard_left_audio_level_rms").state == "unavailable"
-        assert states.get("sensor.backyard_gps_satellites").state == "8"
-        assert states.get("sensor.backyard_health").state == "ok"
+        with caplog.at_level(
+            logging.INFO, logger="custom_components.terra.coordinator"
+        ):
+            for _ in range(2):
+                await entry.runtime_data.async_refresh()
+            assert (
+                states.get("sensor.backyard_left_audio_level_rms").state
+                == "unavailable"
+            )
+            assert states.get("sensor.backyard_gps_satellites").state == "8"
+            assert states.get("sensor.backyard_health").state == "ok"
 
-        failed_endpoint = None
-        await entry.runtime_data.async_refresh()
-        assert float(states.get("sensor.backyard_left_audio_level_rms").state) == -36
-        assert reads == Counter(dict.fromkeys(telemetry, 3))
+            failed_endpoint = None
+            for _ in range(2):
+                await entry.runtime_data.async_refresh()
+            assert (
+                float(states.get("sensor.backyard_left_audio_level_rms").state) == -36
+            )
+        assert [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "custom_components.terra.coordinator"
+        ] == [
+            "Terra Station endpoints unavailable: audio",
+            "Terra Station endpoints recovered: audio",
+        ]
+        assert reads == Counter(dict.fromkeys(telemetry, 5))
         assert logins == 2  # One for config validation and one for the polling session.
 
         for minimum in (70, 100):

@@ -12,9 +12,11 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Birdnet, Overview, TerraAuthError, TerraClient, TerraError
-from .const import CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
+from .const import BIRDNET_ENDPOINT, CONF_MIN_CONFIDENCE, DEFAULT_MIN_CONFIDENCE
 
 type TerraConfigEntry = ConfigEntry[TerraCoordinator]
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,14 @@ class StationData:
     telemetry: dict[str, dict[str, Any]]
     birdnet: Birdnet | None
 
+    @property
+    def available_endpoints(self) -> set[str]:
+        """Return the optional endpoints that supplied usable data."""
+        endpoints = set(self.telemetry)
+        if self.birdnet is not None:
+            endpoints.add(BIRDNET_ENDPOINT)
+        return endpoints
+
 
 class TerraCoordinator(DataUpdateCoordinator[StationData]):
     """Maintain the latest overview and telemetry."""
@@ -34,7 +44,7 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
     ) -> None:
         super().__init__(
             hass,
-            logging.getLogger(__name__),
+            _LOGGER,
             config_entry=entry,
             name="Terra Station",
             update_interval=timedelta(seconds=30),
@@ -58,4 +68,18 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
                 )
             ),
         )
-        return StationData(overview, telemetry, birdnet)
+        data = StationData(overview, telemetry, birdnet)
+        if self.data is not None:
+            previous = self.data.available_endpoints
+            current = data.available_endpoints
+            if unavailable := previous - current:
+                _LOGGER.info(
+                    "Terra Station endpoints unavailable: %s",
+                    ", ".join(sorted(unavailable)),
+                )
+            if recovered := current - previous:
+                _LOGGER.info(
+                    "Terra Station endpoints recovered: %s",
+                    ", ".join(sorted(recovered)),
+                )
+        return data

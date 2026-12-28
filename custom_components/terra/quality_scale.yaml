@@ -49,13 +49,13 @@ rules:
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable:
-    status: todo
-    comment: The coordinator logs station outages and recovery; optional endpoint failures have debug logs only.
+    status: done
+    comment: Home Assistant logs station outages and recovery once; the coordinator logs optional endpoint transitions at info level without repeating unchanged failures.
   parallel-updates: done
   reauthentication-flow: done
   test-coverage:
-    status: todo
-    comment: CI reports coverage but it does not yet exceed 95% for each module.
+    status: done
+    comment: CI requires more than 95% branch-aware coverage in every integration module and 100% in config_flow.py.
 
   # Gold
   devices: done

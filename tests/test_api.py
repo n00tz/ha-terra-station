@@ -81,3 +81,97 @@ def test_portal_origin_rejects_embedded_credentials():
         str(portal_origin("http://terra.local:8080/#/home"))
         == "http://terra.local:8080"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "error", "message"),
+    [
+        (403, {}, TerraAuthError, "session was rejected"),
+        (200, None, TerraError, "Could not read the Terra portal response"),
+        (200, [], TerraError, "Expected a JSON object"),
+        (200, {"station": {}, "overall": "ok"}, TerraError, "Invalid Terra overview"),
+        (
+            200,
+            {"station": {"id": "", "name": "Terra"}, "overall": "ok"},
+            TerraError,
+            "Invalid Terra overview",
+        ),
+        (
+            200,
+            {"station": {"id": "test-station", "name": 123}, "overall": "ok"},
+            TerraError,
+            "Invalid Terra overview",
+        ),
+    ],
+)
+async def test_overview_rejects_bad_responses(
+    aiohttp_server, status, body, error, message
+):
+    logins = 0
+
+    async def login(request):
+        nonlocal logins
+        logins += 1
+        response = web.json_response({"authenticated": True})
+        response.set_cookie("session", "test-session")
+        return response
+
+    async def overview(request):
+        if body is None:
+            return web.Response(text="<html>Portal temporarily unavailable</html>")
+        return web.json_response(body, status=status)
+
+    app = web.Application()
+    app.router.add_post("/api/portal/session", login)
+    app.router.add_get("/api/portal/overview", overview)
+    server = await aiohttp_server(app)
+    async with ClientSession(cookie_jar=CookieJar(unsafe=True)) as session:
+        client = TerraClient(session, server.make_url("/"), "test-password")
+        with pytest.raises(error, match=message):
+            await client.async_overview()
+    assert logins == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "overrides", "detection"),
+    [
+        (401, {}, {}),
+        (200, {"health": {"state": True}}, {}),
+        (200, {"summary": {"total": True, "uniqueSpecies": 1}}, {}),
+        (200, {"summary": {"total": 0, "uniqueSpecies": 1}}, {}),
+        (200, {}, {"commonName": None}),
+        (200, {}, {"confidence": "0.9"}),
+        (200, {}, {"confidence": 0.49}),
+        (200, {}, {"detectedAt": "2026-01-03T11:00:00"}),
+    ],
+)
+async def test_birdnet_ignores_invalid_optional_data(
+    aiohttp_server, status, overrides, detection
+):
+    async def birdnet(request):
+        return web.json_response(
+            {
+                "health": {"state": "ok"},
+                "summary": {"total": 1, "uniqueSpecies": 1},
+                "detections": [
+                    {
+                        "commonName": "Chickadee",
+                        "scientificName": "Poecile atricapillus",
+                        "confidence": 0.75,
+                        "detectedAt": "2026-01-03T11:00:00Z",
+                        **detection,
+                    }
+                ],
+                **overrides,
+            },
+            status=status,
+        )
+
+    app = web.Application()
+    app.router.add_get("/api/portal/birdnet", birdnet)
+    server = await aiohttp_server(app)
+    async with ClientSession(cookie_jar=CookieJar(unsafe=True)) as session:
+        client = TerraClient(session, server.make_url("/"), "test-password")
+        assert await client.async_birdnet(50) is None

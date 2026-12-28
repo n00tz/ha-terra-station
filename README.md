@@ -95,6 +95,11 @@ station settings.
   subsystem. In Home Assistant, download diagnostics from Terra Station's
   integration menu to check firmware and endpoint availability. The file
   excludes credentials, addresses, identifiers and raw station data.
+- **Checking logs:** Home Assistant logs station-wide failures and recovery
+  once per outage. To see outages and recovery for individual endpoints, set
+  `custom_components.terra.coordinator` to `info` in the Home Assistant logger
+  configuration. An optional endpoint that is absent from the first poll is
+  treated as an initial baseline, not a new outage.
 
 **Network security:** On a plain HTTP portal, the password and session cookie
 are sent without transport encryption. Use only a trusted LAN and do not
@@ -115,7 +120,7 @@ your configuration directory and restart instead.
 This is a self-assessment for a custom integration, not an official tier.
 CI runs the HACS and hassfest validators and publishes a per-module coverage
 report in the test log. It requires **100% branch-aware coverage** of the
-config flow.
+config flow and **more than 95% in every integration module**.
 
 | Bronze rules | Evidence |
 | --- | --- |
@@ -128,6 +133,14 @@ config flow.
 Terra Station is read-only and registers no custom actions, conditions, or
 triggers. Its sensors can still be used with Home Assistant's standard
 automation triggers and conditions.
+
+| Silver rules | Evidence |
+| --- | --- |
+| `config-entry-unloading`, `entity-unavailable`, `log-when-unavailable`, `reauthentication-flow` | The [setup](tests/test_setup.py) and [config-flow](tests/test_config_flow.py) tests verify unload/reload, sensor availability, one log per outage and recovery, and password replacement. An optional endpoint outage affects only that endpoint's sensors. |
+| `docs-configuration-parameters`, `docs-installation-parameters` | See the [BirdNET filter](#bird-confidence-filter) and [setup fields](#install-with-hacs) above. |
+| `integration-owner`, `parallel-updates` | The [manifest](custom_components/terra/manifest.json) names the maintainer. The [read-only sensor platform](custom_components/terra/sensor.py) declares `PARALLEL_UPDATES = 0` because the coordinator handles polling. |
+| `test-coverage` | [CI](.github/workflows/validate.yml) checks the branch-aware coverage of each module, rather than only the overall average. |
+| `action-exceptions` | Exempt: the integration registers no actions. |
 
 ## Publishing
 

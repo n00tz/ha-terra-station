@@ -1,5 +1,6 @@
 """Verify the station config flow, including recovery from errors."""
 
+import logging
 from dataclasses import dataclass
 
 import pytest
@@ -126,6 +127,43 @@ async def test_setup_retries_if_previously_configured_portal_is_offline(hass, po
     portal.online = True
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
+    assert hass.states.get("sensor.backyard_health").state == "ok"
+
+
+@pytest.mark.asyncio
+async def test_outage_and_recovery_are_logged_once(hass, portal, caplog):
+    entry = await finish_setup(hass, portal, await start_setup(hass))
+    with caplog.at_level(logging.INFO, logger="custom_components.terra.coordinator"):
+        portal.online = False
+        for _ in range(2):
+            await entry.runtime_data.async_refresh()
+        assert hass.states.get("sensor.backyard_health").state == "unavailable"
+        portal.online = True
+        for _ in range(2):
+            await entry.runtime_data.async_refresh()
+        assert hass.states.get("sensor.backyard_health").state == "ok"
+
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "custom_components.terra.coordinator"
+    ]
+    assert messages == [
+        "Error fetching Terra Station data: Unexpected portal response: HTTP 503",
+        "Fetching Terra Station data recovered",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_poll_rejects_data_from_a_different_station(hass, portal):
+    entry = await finish_setup(hass, portal, await start_setup(hass))
+    portal.station_id = "different-station"
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get("sensor.backyard_health").state == "unavailable"
+    assert entry.runtime_data.data.overview.station_id == entry.unique_id
+
+    portal.station_id = entry.unique_id
+    await entry.runtime_data.async_refresh()
     assert hass.states.get("sensor.backyard_health").state == "ok"
 
 
