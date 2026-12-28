@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Terra Station",
+        "description": "Enable Local Portal on the station and enter its local URL and password. Use plain HTTP only on a trusted network.",
+        "data": {
+          "portal_url": "Local portal URL",
+          "password": "Local portal password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate Terra Station",
+        "data": {
+          "password": "Local portal password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not read station data from the local portal.",
+      "invalid_auth": "The local portal rejected the password.",
+      "invalid_url": "Enter a valid HTTP or HTTPS portal URL without credentials or a query string."
+    },
+    "abort": {
+      "already_configured": "This station is already configured.",
+      "reauth_successful": "Reauthentication successful.",
+      "unique_id_mismatch": "The portal URL belongs to a different station."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "health": {"name": "Health"},
+      "latest_bird": {"name": "Latest bird"},
+      "latest_bird_at": {"name": "Latest bird detected at"}
+    }
+  }
+}
