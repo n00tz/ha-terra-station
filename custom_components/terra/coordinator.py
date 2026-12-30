@@ -26,6 +26,7 @@ from .const import (
     minimum_confidence,
     wrong_station_issue,
 )
+from .inky import InkyBirdClient, Portrait
 
 type TerraConfigEntry = ConfigEntry[TerraCoordinator]
 
@@ -39,6 +40,7 @@ class StationData:
     overview: Overview
     telemetry: dict[str, PortalObject]
     birdnet: Birdnet | None
+    inky_portrait: Portrait | None = None
 
     @property
     def available_endpoints(self) -> set[str]:
@@ -55,7 +57,11 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
     config_entry: TerraConfigEntry
 
     def __init__(
-        self, hass: HomeAssistant, entry: TerraConfigEntry, client: TerraClient
+        self,
+        hass: HomeAssistant,
+        entry: TerraConfigEntry,
+        client: TerraClient,
+        inky: InkyBirdClient | None,
     ) -> None:
         super().__init__(
             hass,
@@ -65,6 +71,7 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
             update_interval=timedelta(seconds=30),
         )
         self._client = client
+        self.inky = inky
 
     async def _async_update_data(self) -> StationData:
         try:
@@ -95,7 +102,12 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
             self._client.async_telemetry(),
             self._client.async_birdnet(minimum_confidence(self.config_entry.options)),
         )
-        data = StationData(overview, telemetry, birdnet)
+        portrait = None
+        if self.inky and birdnet and birdnet.latest_scientific_name:
+            portrait = await self.inky.async_find_portrait(
+                birdnet.latest_scientific_name
+            )
+        data = StationData(overview, telemetry, birdnet, portrait)
         if self.data is not None:
             previous = self.data.available_endpoints
             current = data.available_endpoints

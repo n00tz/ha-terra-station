@@ -78,6 +78,62 @@ sensors and BirdNET's rolling 24-hour counts without changing the station's
 recording or detection settings. If no detections qualify, the counts are
 zero and the latest-bird sensors are unknown. BirdNET status is not filtered.
 
+### Wikipedia and optional Inky Bird artwork
+
+The **Latest bird** sensor exposes a `wikipedia_url` attribute for the latest
+qualifying detection. It opens an English Wikipedia search by scientific name
+(or common name if the scientific name is missing). Home Assistant builds the
+link locally and does not contact Wikipedia; your browser does so only when
+you open the link. No Inky Bird setup is needed for this feature.
+
+To put a clickable link on your dashboard, add a Markdown card. Replace the
+example entity ID with your **Latest bird** sensor ID:
+
+```yaml
+type: markdown
+content: >-
+  {% set url = state_attr('sensor.backyard_latest_bird', 'wikipedia_url') %}
+  {% if url %}
+    [Search Wikipedia for this bird]({{ url }})
+  {% else %}
+    No qualifying detection.
+  {% endif %}
+```
+
+If you already run a private [Inky Bird controller](https://github.com/veteranbv/inky-bird),
+open **Settings → Devices & services → Terra Station → Configure** and enter
+its base HTTP(S) address, including any port, in **Inky Bird controller URL**.
+Do not enter an owner login, token, or dashboard path. Leave the field blank
+to disable artwork. For installing or managing the controller and approving
+plates, follow the maintainer's [setup documentation](https://github.com/veteranbv/inky-bird/blob/main/docs/README.md)
+and [catalog API reference](https://github.com/veteranbv/inky-bird/blob/main/docs/reference.md#browser-applications).
+Keep the controller on a trusted private network reachable by Home Assistant;
+there is no need to expose it publicly or enable browser CORS or framing.
+
+Terra matches the detection's scientific name against Inky Bird's active
+catalog, refreshed at most every five minutes. The **Latest bird illustration**
+image entity serves the matching approved portrait through Home Assistant when
+requested. If no detection qualifies, Inky is unreachable, or the catalog has
+no matching plate, the image may be unavailable; the detection sensors and
+Wikipedia link do not depend on artwork. This does not import detections into
+Inky Bird or control its physical display.
+
+Add the image entity to a [Picture entity card](https://www.home-assistant.io/dashboards/picture-entity/).
+Replace the entity ID as needed:
+
+```yaml
+type: picture-entity
+entity: image.backyard_latest_bird_illustration
+name: "Latest bird · Illustration by Inky Bird"
+fit_mode: contain
+show_state: false
+```
+
+**Illustration credit:** All artwork served by this feature comes from
+[Inky Bird by Henry Sowell (veteranbv)](https://github.com/veteranbv/inky-bird).
+Terra Station does not bundle, generate, or save the illustrations. See Inky
+Bird's [artwork and licensing notes](https://github.com/veteranbv/inky-bird#one-plate-several-ways-to-see-it).
+
 ## Automation example
 
 Notify when a qualifying detection arrives. Trigger on the timestamp, not the

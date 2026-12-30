@@ -1,5 +1,8 @@
 {
   "entity": {
+    "image": {
+      "latest_bird_illustration": {"default": "mdi:bird"}
+    },
     "sensor": {
       "health": {"default": "mdi:heart-pulse"},
       "latest_bird": {"default": "mdi:bird"},

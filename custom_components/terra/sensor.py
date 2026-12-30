@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
+from urllib.parse import urlencode
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -294,3 +295,21 @@ class TerraSensor(TerraEntity, SensorEntity):
     def native_value(self) -> SensorValue:
         """Return the latest value."""
         return self.entity_description.value(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Link to a species search without making a Wikipedia request."""
+        if self.entity_description.key != "latest_bird":
+            return None
+        birdnet = self.coordinator.data.birdnet
+        if birdnet is None:
+            return None
+        name = (birdnet.latest_scientific_name or "").strip() or (
+            birdnet.latest_bird or ""
+        ).strip()
+        if not name:
+            return None
+        query = urlencode({"search": name})
+        return {
+            "wikipedia_url": f"https://en.wikipedia.org/wiki/Special:Search?{query}"
+        }

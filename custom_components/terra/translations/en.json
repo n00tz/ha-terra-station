@@ -53,12 +53,20 @@
   "options": {
     "step": {
       "init": {
-        "title": "BirdNET detection filter",
-        "description": "Include detections at or above this confidence in the latest-bird and 24-hour BirdNET sensors. This only changes Home Assistant, not the station.",
+        "title": "BirdNET detection filter and artwork",
+        "description": "Filter detections in Home Assistant without changing the station. Optionally connect to an existing Inky Bird controller to display approved illustrations.",
         "data": {
-          "minimum_confidence": "Minimum detection confidence"
+          "minimum_confidence": "Minimum detection confidence",
+          "inky_url": "Inky Bird controller URL"
+        },
+        "data_description": {
+          "inky_url": "Enter the private HTTP or HTTPS controller address, including any port, without a path or credentials. Leave blank to turn off artwork."
         }
       }
+    },
+    "error": {
+      "invalid_inky_url": "Enter an HTTP or HTTPS controller address without a path, credentials, query, or fragment.",
+      "inky_unavailable": "Could not read the Inky Bird controller's catalog. Check the URL and that Home Assistant can reach the controller."
     }
   },
   "exceptions": {
@@ -73,6 +81,9 @@
     }
   },
   "entity": {
+    "image": {
+      "latest_bird_illustration": {"name": "Latest bird illustration"}
+    },
     "sensor": {
       "health": {"name": "Health"},
       "latest_bird": {"name": "Latest bird"},

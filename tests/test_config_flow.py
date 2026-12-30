@@ -32,6 +32,8 @@ class Portal:
     cookie: str = "session-1"
     seen_cookies: list[str | None] = field(default_factory=list)
     versions: dict[str, object] = field(default_factory=dict)
+    detections: list[dict[str, object]] = field(default_factory=list)
+    birdnet_online: bool = True
 
     def credentials(self):
         return {"portal_url": self.url, "password": self.password}
@@ -84,10 +86,33 @@ async def make_portal(aiohttp_server, host="127.0.0.1"):
             }
         )
 
+    async def birdnet(request):
+        if not station.birdnet_online:
+            return web.Response(status=503)
+        threshold = float(request.query["minConfidence"])
+        detections = [
+            detection
+            for detection in station.detections
+            if float(detection["confidence"]) >= threshold
+        ]
+        return web.json_response(
+            {
+                "health": {"state": "ok"},
+                "summary": {
+                    "total": len(detections),
+                    "uniqueSpecies": len(
+                        {detection["scientificName"] for detection in detections}
+                    ),
+                },
+                "detections": detections[:1],
+            }
+        )
+
     app = web.Application()
     app.router.add_get("/api/portal/session", probe)
     app.router.add_post("/api/portal/session", login)
     app.router.add_get("/api/portal/overview", overview)
+    app.router.add_get("/api/portal/birdnet", birdnet)
     server = await aiohttp_server(app, host=host)
     station.url = str(server.make_url("/"))
     return station

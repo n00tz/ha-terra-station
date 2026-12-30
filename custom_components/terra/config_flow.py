@@ -35,13 +35,16 @@ from .api import (
 )
 from .const import (
     CONF_DISCOVERY_MAC,
+    CONF_INKY_URL,
     CONF_MIN_CONFIDENCE,
     CONF_PORTAL_URL,
     DOMAIN,
     TerraPortalData,
+    inky_url,
     minimum_confidence,
 )
 from .coordinator import TerraConfigEntry
+from .inky import InkyBirdClient, controller_origin
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 PORTAL_HTTP_PORT = 80
@@ -243,7 +246,7 @@ class TerraConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class TerraOptionsFlow(OptionsFlowWithReload):
-    """Configure how Home Assistant filters BirdNET detections."""
+    """Configure BirdNET filtering and optional Inky Bird artwork."""
 
     @property
     def config_entry(self) -> TerraConfigEntry:
@@ -251,27 +254,65 @@ class TerraOptionsFlow(OptionsFlowWithReload):
         return cast(TerraConfigEntry, super().config_entry)
 
     async def async_step_init(
-        self, user_input: dict[str, float] | None = None
+        self, user_input: dict[str, float | str] | None = None
     ) -> ConfigFlowResult:
-        """Save the minimum confidence as a percentage."""
+        """Save the filter and check the controller before enabling artwork."""
+        errors: dict[str, str] = {}
+        saved_controller = controller = inky_url(self.config_entry.options)
         if user_input is not None:
-            return self.async_create_entry(
-                data={**self.config_entry.options, **user_input}
-            )
-        minimum = minimum_confidence(self.config_entry.options)
+            controller = cast(str, user_input.get(CONF_INKY_URL, "")).strip()
+            if controller:
+                try:
+                    origin = controller_origin(controller)
+                except ValueError:
+                    errors[CONF_INKY_URL] = "invalid_inky_url"
+                else:
+                    controller = str(origin)
+                    if controller != saved_controller:
+                        session = async_create_clientsession(
+                            self.hass, auto_cleanup=False, cookie_jar=DummyCookieJar()
+                        )
+                        try:
+                            catalog = await InkyBirdClient(
+                                session, origin
+                            ).async_read_catalog()
+                        finally:
+                            session.detach()
+                        if catalog is None:
+                            errors[CONF_INKY_URL] = "inky_unavailable"
+            if not errors:
+                return self.async_create_entry(
+                    data={
+                        **self.config_entry.options,
+                        **user_input,
+                        CONF_INKY_URL: controller,
+                    }
+                )
+        minimum = (
+            user_input[CONF_MIN_CONFIDENCE]
+            if user_input is not None
+            else minimum_confidence(self.config_entry.options)
+        )
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_MIN_CONFIDENCE, default=minimum): NumberSelector(
-                        NumberSelectorConfig(
-                            min=0,
-                            max=100,
-                            step=1,
-                            mode=NumberSelectorMode.BOX,
-                            unit_of_measurement="%",
-                        )
-                    )
-                }
+            errors=errors,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(
+                            CONF_MIN_CONFIDENCE, default=minimum
+                        ): NumberSelector(
+                            NumberSelectorConfig(
+                                min=0,
+                                max=100,
+                                step=1,
+                                mode=NumberSelectorMode.BOX,
+                                unit_of_measurement="%",
+                            )
+                        ),
+                        vol.Optional(CONF_INKY_URL): str,
+                    }
+                ),
+                {CONF_INKY_URL: controller},
             ),
         )
