@@ -3,7 +3,7 @@
 [![CI: HACS, hassfest, and tests](https://github.com/n00tz/ha-terra-station/actions/workflows/validate.yml/badge.svg?branch=main&event=push)](https://github.com/n00tz/ha-terra-station/actions/workflows/validate.yml?query=branch%3Amain)
 [![Latest GitHub release](https://img.shields.io/github/v/release/n00tz/ha-terra-station?label=Release)](https://github.com/n00tz/ha-terra-station/releases/latest)
 [![Home Assistant 2026.3 or later](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-18BCF2?logo=home-assistant&logoColor=white)](#install-with-hacs)
-[![HACS custom repository](https://img.shields.io/badge/HACS-Custom%20repository-41BDF5?logo=home-assistant-community-store&logoColor=white)](#install-with-hacs)
+[![Listed in the HACS default catalog](https://img.shields.io/badge/HACS-Default%20catalog-41BDF5?logo=home-assistant-community-store&logoColor=white)](#install-with-hacs)
 [![MIT license](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 An unofficial, read-only integration for the Terra Station local portal. It
@@ -17,11 +17,10 @@ not supported. An internet connection is not required for polling.
 
 Requires Home Assistant 2026.3 or later.
 
-1. In HACS, open **Custom repositories** from the menu.
-2. Add this GitHub repository with the **Integration** type.
-3. Download **Terra Station** and restart Home Assistant.
-4. Open **Settings → Devices & services → Add integration → Terra Station**.
-5. Enter the station's local portal URL (for example `http://terra.local`) and
+1. Open HACS and search for **Terra Station**. No custom repository is needed.
+2. Download **Terra Station** and restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration → Terra Station**.
+4. Enter the station's local portal URL (for example `http://terra.local`) and
    the password you set when enabling **Local Portal**.
 
 On the same network, Home Assistant can also discover stations that announce
@@ -37,9 +36,10 @@ Use the full URL you use to open Local Portal, including `http://` or
 password, not your Terra cloud account password.
 
 Home Assistant must be able to reach the station. A DHCP reservation is useful
-if you configure the integration by IP address. For a manual install, copy
-`custom_components/terra` into the `custom_components` directory next to
-Home Assistant's `configuration.yaml`, then restart and follow steps 4–5.
+if you configure the integration by IP address. For a manual install, download
+the source archive from the [latest release](https://github.com/n00tz/ha-terra-station/releases/latest).
+Copy `custom_components/terra` into the `custom_components` directory next to
+Home Assistant's `configuration.yaml`, then restart and follow steps 3–4.
 
 ## Sensors
 
@@ -136,6 +136,8 @@ are sent without transport encryption. Use only a trusted LAN and do not
 expose the portal to the internet. Home Assistant stores the portal password
 in its config entry; protect your configuration and backups.
 
+If troubleshooting doesn't resolve the problem, [open a GitHub issue](https://github.com/n00tz/ha-terra-station/issues).
+
 ## Uninstall
 
 In **Settings → Devices & services → Terra Station**, use the entry's menu to
@@ -185,13 +187,3 @@ automation triggers and conditions.
 | --- | --- |
 | `async-dependency`, `inject-websession` | The [in-tree client](custom_components/terra/api.py) awaits `aiohttp` requests on Home Assistant's event loop. Home Assistant supplies the session and connector, with one cookie jar per station and no cookie storage for discovery probes. The [flow tests](tests/test_config_flow.py) verify that two stations on the same host do not share cookies. |
 | `strict-typing` | [Strict mypy](mypy.ini) checks every integration module in [CI](.github/workflows/validate.yml), including the bundled client. Home Assistant's config entry runtime data is typed, and the client narrows decoded portal data before using it. To run locally with the CI dependencies installed, run `python -m mypy` from the repository root. |
-
-## Publishing
-
-The manifest assumes the public repository will be `n00tz/ha-terra-station`. If you
-publish elsewhere, update `documentation`, `issue_tracker` and `codeowners`
-in `custom_components/terra/manifest.json`. Make the GitHub repository public
-and add a description and topics (for example `home-assistant` and `hacs`).
-Publish a GitHub release matching the manifest version for HACS users to
-select. Adding a custom repository does not make it part of HACS's default
-catalog; that is a separate submission.
