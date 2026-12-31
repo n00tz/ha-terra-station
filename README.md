@@ -163,7 +163,7 @@ If a paused clip stops working after several minutes, select **Play** again.
 Removing the card and its JavaScript resource stops dashboard playback
 without affecting the sensors.
 
-### Wikipedia and optional Inky Bird artwork
+### Wikipedia search links
 
 The **Latest bird** sensor exposes a `wikipedia_url` attribute for the latest
 qualifying detection. It opens an English Wikipedia search by scientific name
@@ -184,6 +184,8 @@ content: >-
     No qualifying detection.
   {% endif %}
 ```
+
+### Optional Inky Bird artwork
 
 If you already run a private [Inky Bird controller](https://github.com/veteranbv/inky-bird),
 open **Settings → Devices & services → Terra Station → Configure** and enter

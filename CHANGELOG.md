@@ -14,8 +14,8 @@
 
 ## [1.1.0](https://github.com/n00tz/ha-terra-station/releases/tag/1.1.0) - 2026-12-30
 
-- Added optional [Inky Bird artwork](README.md#wikipedia-and-optional-inky-bird-artwork). When connected to an existing private controller, Home Assistant can display its approved portrait for the latest qualifying detection. No images are bundled; artwork is credited to Inky Bird by Henry Sowell (veteranbv).
-- Added a `wikipedia_url` attribute to **Latest bird** for opening a Wikipedia species search, even when Inky Bird is not configured.
+- Added optional [Inky Bird artwork](README.md#optional-inky-bird-artwork). When connected to an existing private controller, Home Assistant can display its approved portrait for the latest qualifying detection. No images are bundled; artwork is credited to Inky Bird by Henry Sowell (veteranbv).
+- Added a `wikipedia_url` attribute to **Latest bird** for opening a [Wikipedia species search](README.md#wikipedia-search-links), even when Inky Bird is not configured.
 - Updated installation instructions to use the HACS default catalog without adding a custom repository.
 
 ## [1.0.2](https://github.com/n00tz/ha-terra-station/releases/tag/1.0.2) - 2026-12-28
