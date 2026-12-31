@@ -262,8 +262,13 @@ async def async_setup_entry(
     """Add the station sensors."""
     portal_url = cast(TerraPortalData, entry.data)[CONF_PORTAL_URL]
     async_add_entities(
-        TerraSensor(entry.runtime_data, description, portal_url)
-        for description in SENSORS
+        [
+            *(
+                TerraSensor(entry.runtime_data, description, portal_url)
+                for description in SENSORS
+            ),
+            TerraDetectionHistory(entry.runtime_data, portal_url),
+        ]
     )
 
 
@@ -297,7 +302,7 @@ class TerraSensor(TerraEntity, SensorEntity):
         return self.entity_description.value(self.coordinator.data)
 
     @property
-    def extra_state_attributes(self) -> dict[str, str] | None:
+    def extra_state_attributes(self) -> dict[str, object] | None:
         """Link to a species search without making a Wikipedia request."""
         if self.entity_description.key != "latest_bird":
             return None
@@ -312,4 +317,36 @@ class TerraSensor(TerraEntity, SensorEntity):
         query = urlencode({"search": name})
         return {
             "wikipedia_url": f"https://en.wikipedia.org/wiki/Special:Search?{query}"
+        }
+
+
+class TerraDetectionHistory(TerraSensor):
+    """Expose the rolling portal history without recording its rows in HA."""
+
+    _unrecorded_attributes = frozenset({"detections"})
+
+    def __init__(self, coordinator: TerraCoordinator, portal_url: str) -> None:
+        super().__init__(
+            coordinator,
+            _birdnet("birdnet_detection_history", lambda data: len(data.detections)),
+            portal_url,
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object] | None:
+        """Return display data and whether the portal history could be read in full."""
+        birdnet = self.coordinator.data.birdnet
+        if birdnet is None:
+            return None
+        return {
+            "history_complete": birdnet.history_complete,
+            "detections": [
+                {
+                    "name": row.name,
+                    "scientific_name": row.scientific_name,
+                    "confidence": row.confidence,
+                    "detected_at": row.detected_at.isoformat(),
+                }
+                for row in birdnet.detections
+            ],
         }

@@ -9,6 +9,7 @@
       "latest_bird_confidence": {"default": "mdi:check-decagram-outline"},
       "latest_bird_scientific_name": {"default": "mdi:bird"},
       "birdnet_detections": {"default": "mdi:counter"},
+      "birdnet_detection_history": {"default": "mdi:notebook-outline"},
       "birdnet_unique_species": {"default": "mdi:bird"},
       "birdnet_status": {"default": "mdi:waveform"},
       "hardware_status": {"default": "mdi:chip"},

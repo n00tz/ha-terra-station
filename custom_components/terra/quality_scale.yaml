@@ -5,7 +5,7 @@ rules:
     comment: Terra Station is read-only and registers no actions.
   appropriate-polling:
     status: done
-    comment: The coordinator shares one request per endpoint per 30-second poll, with short history ranges where supported.
+    comment: The coordinator shares requests across entities on a 30-second poll. BirdNET history uses a rolling 24-hour window and bounded pagination.
   brands:
     status: done
     comment: For the custom integration, Home Assistant 2026.3+ serves the bundled standard and high-DPI icons and logo fallback locally; Core branding is not claimed.

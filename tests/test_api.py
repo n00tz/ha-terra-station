@@ -1,8 +1,11 @@
 """Verify the portal client against a local HTTP server."""
 
+import asyncio
+
 import pytest
 from aiohttp import ClientSession, CookieJar, web
 
+from custom_components.terra import api
 from custom_components.terra.api import (
     TerraAuthError,
     TerraClient,
@@ -208,3 +211,91 @@ async def test_birdnet_ignores_invalid_optional_data(
     async with ClientSession(cookie_jar=CookieJar(unsafe=True)) as session:
         client = TerraClient(session, server.make_url("/"), "test-password")
         assert await client.async_birdnet(50) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "expected_ids", "complete", "queries"),
+    [
+        ("overlap", ("a", "b", "c"), True, [None, "next", "last"]),
+        ("bad_row", ("a", "b"), False, [None, "next"]),
+        ("bad_page", ("a",), False, [None, "next"]),
+        ("repeated_cursor", ("a", "b"), False, [None, "next"]),
+        ("failed_page", ("a",), False, [None, "next"]),
+        ("missing_cursor", ("a",), False, [None]),
+        ("budget", ("a",), False, [None]),
+        ("timeout", ("a",), False, [None, "next"]),
+    ],
+)
+async def test_birdnet_history_is_bounded_and_keeps_the_summary(
+    aiohttp_server, monkeypatch, mode, expected_ids, complete, queries
+):
+    def row(id_, minute):
+        return {
+            "id": id_,
+            "commonName": "Chickadee",
+            "scientificName": "Poecile atricapillus",
+            "confidence": 0.5,
+            "detectedAt": f"2026-01-03T11:{minute}:00Z",
+        }
+
+    a, b, c = row("a", "30"), row("b", "20"), row("c", "10")
+    seen = []
+    if mode == "budget":
+        monkeypatch.setattr(api, "_BIRDNET_MAX_PAGES", 1)
+
+    async def birdnet(request):
+        cursor = request.query.get("cursor")
+        seen.append(cursor)
+        assert request.query["minConfidence"] == "0.5"
+        if cursor is None:
+            return web.json_response(
+                {
+                    "health": {"state": "ok"},
+                    "summary": {"total": 3, "uniqueSpecies": 1},
+                    "detections": [a],
+                    "hasMore": True,
+                    "nextCursor": "" if mode == "missing_cursor" else "next",
+                }
+            )
+        if mode == "failed_page":
+            return web.Response(status=503)
+        if mode == "bad_page":
+            return web.json_response({"detections": None})
+        if mode == "bad_row":
+            return web.json_response(
+                {"detections": [b, {**c, "confidence": 0.49}], "hasMore": False}
+            )
+        if mode == "repeated_cursor":
+            return web.json_response(
+                {"detections": [b], "hasMore": True, "nextCursor": "next"}
+            )
+        if cursor == "next":
+            return web.json_response(
+                {"detections": [c, a], "hasMore": True, "nextCursor": "last"}
+            )
+        return web.json_response({"detections": [b], "hasMore": False})
+
+    app = web.Application()
+    app.router.add_get("/api/portal/birdnet", birdnet)
+    server = await aiohttp_server(app)
+    async with ClientSession() as session:
+        client = TerraClient(session, server.make_url("/"), "test-password")
+        if mode == "timeout":
+            original = client._optional_get
+
+            async def stall_after_request(endpoint, params):
+                response = await original(endpoint, params)
+                if "cursor" in params:
+                    await asyncio.Event().wait()
+                return response
+
+            monkeypatch.setattr(api, "_BIRDNET_HISTORY_TIMEOUT", 0.1)
+            monkeypatch.setattr(client, "_optional_get", stall_after_request)
+        result = await client.async_birdnet(50)
+    assert result is not None
+    assert result.total == 3
+    assert result.latest_bird == "Chickadee"
+    assert tuple(detection.id for detection in result.detections) == expected_ids
+    assert result.history_complete is complete
+    assert seen == queries

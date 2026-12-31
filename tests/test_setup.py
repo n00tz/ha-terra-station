@@ -24,18 +24,28 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
     birdnet_queries = []
     detections = [
         {
+            "id": "sparrow-1",
             "commonName": "Sparrow",
             "scientificName": "Passer domesticus",
             "confidence": 0.4999,
             "detectedAt": "2026-01-03T11:30:00Z",
         },
         {
+            "id": "chickadee-1",
             "commonName": "Chickadee",
             "scientificName": "Poecile atricapillus",
             "confidence": 0.5,
             "detectedAt": "2026-01-03T11:00:00Z",
         },
         {
+            "id": "chickadee-2",
+            "commonName": "Chickadee",
+            "scientificName": "Poecile atricapillus",
+            "confidence": 0.5,
+            "detectedAt": "2026-01-03T10:45:00Z",
+        },
+        {
+            "id": "nuthatch-1",
             "commonName": "Nuthatch",
             "scientificName": "Sitta carolinensis",
             "confidence": 0.75,
@@ -104,12 +114,14 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
     async def read_birdnet(request):
         assert request.cookies.get("session") == "test-session"
         assert request.query["range"] == "day"
-        assert request.query["limit"] == "1"
+        assert request.query["limit"] == "50"
         threshold = float(request.query["minConfidence"])
         birdnet_queries.append(threshold)
         if failed_endpoint == "birdnet":
             return web.Response(status=503)
         allowed = [row for row in detections if row["confidence"] >= threshold]
+        offset = int(request.query.get("cursor", "0"))
+        more = len(allowed) > offset + 2
         return web.json_response(
             {
                 "health": {"state": "ok"},
@@ -117,7 +129,9 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
                     "total": len(allowed),
                     "uniqueSpecies": len({row["scientificName"] for row in allowed}),
                 },
-                "detections": allowed[:1],
+                "detections": allowed[offset : offset + 2],
+                "hasMore": more,
+                "nextCursor": str(offset + 2) if more else None,
             }
         )
 
@@ -166,15 +180,27 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         )
         states = hass.states
         assert states.get("sensor.backyard_health").state == "ok"
-        assert birdnet_queries == [0.5]
+        assert birdnet_queries == [0.5, 0.5]
         assert states.get("sensor.backyard_latest_bird").state == "Chickadee"
         assert (
             states.get("sensor.backyard_latest_bird_detected_at").state
             == "2026-01-03T11:00:00+00:00"
         )
         assert float(states.get("sensor.backyard_latest_bird_confidence").state) == 50
-        assert states.get("sensor.backyard_birdnet_detections_24_h").state == "2"
+        assert states.get("sensor.backyard_birdnet_detections_24_h").state == "3"
         assert states.get("sensor.backyard_birdnet_unique_species_24_h").state == "2"
+        history_id = "sensor.backyard_birdnet_detection_history"
+        history = states.get(history_id)
+        assert history.state == "3"
+        assert history.attributes["history_complete"] is True
+        assert [
+            (row["name"], row["detected_at"], row["confidence"])
+            for row in history.attributes["detections"]
+        ] == [
+            ("Chickadee", "2026-01-03T11:00:00+00:00", 50),
+            ("Chickadee", "2026-01-03T10:45:00+00:00", 50),
+            ("Nuthatch", "2026-01-03T10:30:00+00:00", 75),
+        ]
         cpu = states.get("sensor.backyard_cpu_temperature")
         assert cpu.state == "42.5"
         assert cpu.attributes["unit_of_measurement"] == "°C"
@@ -256,11 +282,18 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
             await hass.async_block_till_done()
             assert birdnet_queries[-1] == minimum / 100
             if minimum == 70:
+                assert states.get(history_id).state == "1"
+                assert (
+                    states.get(history_id).attributes["detections"][0]["name"]
+                    == "Nuthatch"
+                )
                 assert states.get("sensor.backyard_latest_bird").state == "Nuthatch"
                 assert (
                     states.get("sensor.backyard_birdnet_detections_24_h").state == "1"
                 )
             else:
+                assert states.get(history_id).state == "0"
+                assert states.get(history_id).attributes["history_complete"] is True
                 assert states.get("sensor.backyard_latest_bird").state == "unknown"
                 assert (
                     states.get("sensor.backyard_latest_bird_detected_at").state
@@ -273,6 +306,7 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
         failed_endpoint = "birdnet"
         await entry.runtime_data.async_refresh()
         assert states.get("sensor.backyard_latest_bird").state == "unavailable"
+        assert states.get(history_id).state == "unavailable"
         assert states.get("sensor.backyard_health").state == "ok"
         assert (
             states.get("sensor.backyard_birdnet_detections_24_h").state == "unavailable"

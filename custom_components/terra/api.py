@@ -1,7 +1,7 @@
 """Read-only client for the Terra Station local portal."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
@@ -10,6 +10,10 @@ from yarl import URL
 from .const import BIRDNET_ENDPOINT
 
 type PortalObject = dict[str, object]
+
+_BIRDNET_PAGE_SIZE = "50"
+_BIRDNET_MAX_PAGES = 20
+_BIRDNET_HISTORY_TIMEOUT = 8
 
 _TELEMETRY_RANGES = {
     "hardware": "hour",
@@ -41,6 +45,17 @@ class Overview:
 
 
 @dataclass(frozen=True)
+class Detection:
+    """One qualifying detection with its original station timestamp."""
+
+    id: str
+    name: str
+    scientific_name: str
+    confidence: float
+    detected_at: datetime
+
+
+@dataclass(frozen=True)
 class Birdnet:
     """Filtered BirdNET detections and summary for the past 24 hours."""
 
@@ -51,6 +66,8 @@ class Birdnet:
     latest_bird_at: datetime | None = None
     latest_confidence: float | None = None
     latest_scientific_name: str | None = None
+    detections: tuple[Detection, ...] = ()
+    history_complete: bool = False
 
 
 def portal_origin(value: str) -> URL:
@@ -175,18 +192,71 @@ class TerraClient:
         }
 
     async def async_birdnet(self, minimum_confidence: float) -> Birdnet | None:
-        """Read the newest qualifying detection and the full filtered summary."""
+        """Read the filtered summary and walk its history, newest page first."""
         threshold = minimum_confidence / 100
-        data = await self._optional_get(
-            BIRDNET_ENDPOINT,
-            {"range": "day", "limit": "1", "minConfidence": str(threshold)},
+        params = {
+            "range": "day",
+            "limit": _BIRDNET_PAGE_SIZE,
+            "minConfidence": str(threshold),
+        }
+        data = await self._optional_get(BIRDNET_ENDPOINT, params)
+        if data is None:
+            return None
+        try:
+            summary = _parse_birdnet(data, threshold)
+        except (KeyError, TypeError, ValueError):
+            return None
+
+        detections: dict[str, Detection] = {}
+        seen_cursors: set[str] = set()
+        complete = False
+        try:
+            async with asyncio.timeout(_BIRDNET_HISTORY_TIMEOUT):
+                for page in range(_BIRDNET_MAX_PAGES):
+                    rows = _history_rows(data)
+                    if rows is None:
+                        break
+                    for row in rows:
+                        try:
+                            detection = _parse_detection(row, threshold)
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if detection.id:
+                            detections.setdefault(detection.id, detection)
+                    if data.get("hasMore", False) is False:
+                        complete = len(detections) == summary.total
+                        break
+                    cursor = data.get("nextCursor")
+                    if (
+                        data.get("hasMore") is not True
+                        or not isinstance(cursor, str)
+                        or not cursor
+                        or cursor in seen_cursors
+                        or page + 1 == _BIRDNET_MAX_PAGES
+                    ):
+                        break
+                    seen_cursors.add(cursor)
+                    data = await self._optional_get(
+                        BIRDNET_ENDPOINT, {**params, "cursor": cursor}
+                    )
+                    if data is None:
+                        break
+        except TimeoutError:
+            pass
+        return replace(
+            summary,
+            detections=tuple(
+                sorted(
+                    detections.values(), key=lambda row: row.detected_at, reverse=True
+                )
+            ),
+            history_complete=complete,
         )
-        if data is not None:
-            try:
-                return _parse_birdnet(data, threshold)
-            except (KeyError, TypeError, ValueError):
-                return None
-        return None
+
+
+def _history_rows(data: PortalObject) -> list[object] | None:
+    rows = data.get("detections")
+    return rows if isinstance(rows, list) else None
 
 
 def _portal_object(value: object) -> PortalObject:
@@ -221,9 +291,9 @@ def _parse_overview(data: PortalObject) -> Overview:
 def _parse_birdnet(data: PortalObject, threshold: float) -> Birdnet:
     summary = _portal_object(data["summary"])
     health = _portal_object(data["health"])["state"]
-    detections = data["detections"]
+    detections = _history_rows(data)
     total, unique_species = summary["total"], summary["uniqueSpecies"]
-    if not isinstance(health, str) or not isinstance(detections, list):
+    if not isinstance(health, str) or detections is None:
         raise TypeError
     if type(total) is not int or type(unique_species) is not int:
         raise TypeError
@@ -231,10 +301,24 @@ def _parse_birdnet(data: PortalObject, threshold: float) -> Birdnet:
         raise ValueError
     if not detections:
         return Birdnet(health, total, unique_species)
-    latest = _portal_object(detections[0])
-    name, scientific_name = latest["commonName"], latest["scientificName"]
-    confidence = latest["confidence"]
-    timestamp = latest["detectedAt"]
+    latest = _parse_detection(detections[0], threshold)
+    return Birdnet(
+        health,
+        total,
+        unique_species,
+        latest.name,
+        latest.detected_at,
+        latest.confidence,
+        latest.scientific_name,
+    )
+
+
+def _parse_detection(value: object, threshold: float) -> Detection:
+    row = _portal_object(value)
+    name, scientific_name = row["commonName"], row["scientificName"]
+    confidence = row["confidence"]
+    timestamp = row["detectedAt"]
+    detection_id = row.get("id")
     if (
         not isinstance(name, str)
         or not isinstance(scientific_name, str)
@@ -246,12 +330,10 @@ def _parse_birdnet(data: PortalObject, threshold: float) -> Birdnet:
     detected_at = datetime.fromisoformat(timestamp)
     if not threshold <= confidence <= 1 or detected_at.tzinfo is None:
         raise ValueError
-    return Birdnet(
-        health,
-        total,
-        unique_species,
+    return Detection(
+        detection_id if isinstance(detection_id, str) else "",
         name,
-        detected_at,
-        round(confidence * 100, 2),
         scientific_name,
+        round(confidence * 100, 2),
+        detected_at,
     )

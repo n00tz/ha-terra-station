@@ -91,6 +91,7 @@
       "latest_bird_confidence": {"name": "Latest bird confidence"},
       "latest_bird_scientific_name": {"name": "Latest bird scientific name"},
       "birdnet_detections": {"name": "BirdNET detections (24 h)"},
+      "birdnet_detection_history": {"name": "BirdNET detection history"},
       "birdnet_unique_species": {"name": "BirdNET unique species (24 h)"},
       "birdnet_status": {"name": "BirdNET status"},
       "hardware_status": {"name": "Hardware status"},

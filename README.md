@@ -46,7 +46,7 @@ Home Assistant's `configuration.yaml`, then restart and follow steps 3–4.
 | Portal endpoint | Sensors |
 | --- | --- |
 | Overview | Overall station health |
-| BirdNET | Status, latest bird and its timestamp, scientific name and confidence, plus detection and unique species counts for the past 24 hours |
+| BirdNET | Status, latest bird and its timestamp, scientific name and confidence, plus detection history and detection and unique species counts for the past 24 hours |
 | Hardware | Status, CPU temperature and usage, memory usage, uptime |
 | Storage | Status, free space, used space |
 | Audio | Status, left and right RMS levels (dBFS), clipping percentage |
@@ -77,6 +77,52 @@ confidence** to a percentage from 0 to 100. This filters both the latest-bird
 sensors and BirdNET's rolling 24-hour counts without changing the station's
 recording or detection settings. If no detections qualify, the counts are
 zero and the latest-bird sensors are unknown. BirdNET status is not filtered.
+
+### Detection history
+
+**BirdNET detection history** lists the station's qualifying detections for the
+rolling 24-hour window, newest first, including repeated detections of the same
+species. The sensor's state counts the loaded rows; the existing **BirdNET
+detections (24 h)** sensor still reports the station's total. Use the history
+sensor's `detections` attribute in a Markdown card. Each row contains `name`,
+`scientific_name`, `detected_at` (the original station time as ISO 8601), and
+`confidence` (percent).
+
+`history_complete` is false if pagination fails, reaches the 20-page or
+eight-second history limit, or cannot reconcile the rows with the station's
+total. The integration keeps the rows it could read and does not change how the
+latest detection or counters are reported. A successful empty window has zero
+rows. The history is fetched from the station, so it includes detections made
+before Home Assistant started; rows are not stored in Recorder or exported in
+diagnostics. This is not a long-term archive.
+
+For an Observation Notebook, place the two 24-hour count sensors above a
+Markdown card like this. Replace the example entity ID with your history sensor:
+
+```yaml
+type: markdown
+title: Recent detections (24 h)
+content: |-
+  {% set entity = 'sensor.backyard_birdnet_detection_history' -%}
+  {% set rows = state_attr(entity, 'detections') or [] -%}
+  {% if not has_value(entity) -%}
+  Detection history is unavailable.
+  {% else -%}
+  {% if not state_attr(entity, 'history_complete') -%}
+  **Partial history:** The station's total may be higher.
+
+  {% endif -%}
+  {% if rows -%}
+  | Heard | Bird | Confidence |
+  | --- | --- | ---: |
+  {% for row in rows -%}
+  | {{ as_local(as_datetime(row.detected_at)).strftime('%b %d %H:%M:%S') }} | {{ row.name | e | replace('|', '&#124;') }} | {{ row.confidence }}% |
+  {% endfor -%}
+  {% elif state_attr(entity, 'history_complete') -%}
+  No detections met your confidence filter.
+  {% endif -%}
+  {% endif %}
+```
 
 ### Wikipedia and optional Inky Bird artwork
 
@@ -154,9 +200,9 @@ actions:
       message: "{{ states('sensor.backyard_latest_bird') }} detected."
 ```
 
-The integration reports the latest qualifying detection on each poll, not
-every detection as an event. Multiple birds detected between polls can result
-in a single notification. Changing the confidence threshold can also change the
+The timestamp sensor reports the latest qualifying detection on each poll, not
+every detection as an event. Use [detection history](#detection-history) to view
+multiple detections between polls. Changing the confidence threshold can change the
 latest qualifying detection. The integration does not download clips or change
 station settings.
 
