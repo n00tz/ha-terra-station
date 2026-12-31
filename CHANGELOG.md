@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## [1.3.0](https://github.com/n00tz/ha-terra-station/releases/tag/1.3.0) - 2026-12-31
 
 - Added an optional [Terra detections dashboard card](README.md#audio-clips-on-a-dashboard) with a **Play** button for detections that have a clip. Home Assistant streams FLAC audio on demand through an authenticated endpoint. Recordings stay on Terra Station and aren't archived by Home Assistant.
 - Added an opaque `clip_ref` to playable detection rows. Existing Markdown dashboards continue to work without the new card.
