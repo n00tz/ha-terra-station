@@ -70,12 +70,12 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
             name="Terra Station",
             update_interval=timedelta(seconds=30),
         )
-        self._client = client
+        self.client = client
         self.inky = inky
 
     async def _async_update_data(self) -> StationData:
         try:
-            overview = await self._client.async_overview()
+            overview = await self.client.async_overview()
         except TerraAuthError as err:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -99,8 +99,8 @@ class TerraCoordinator(DataUpdateCoordinator[StationData]):
             raise UpdateFailed(translation_domain=DOMAIN, translation_key=WRONG_STATION)
         ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         telemetry, birdnet = await asyncio.gather(
-            self._client.async_telemetry(),
-            self._client.async_birdnet(minimum_confidence(self.config_entry.options)),
+            self.client.async_telemetry(),
+            self.client.async_birdnet(minimum_confidence(self.config_entry.options)),
         )
         portrait = None
         if self.inky and birdnet and birdnet.latest_scientific_name:

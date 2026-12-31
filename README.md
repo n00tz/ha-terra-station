@@ -87,6 +87,8 @@ detections (24 h)** sensor still reports the station's total. Use the history
 sensor's `detections` attribute in a Markdown card. Each row contains `name`,
 `scientific_name`, `detected_at` (the original station time as ISO 8601), and
 `confidence` (percent).
+Rows also include `clip_ref`, an opaque playback reference or `null` when the
+station does not report a playable clip.
 
 `history_complete` is false if pagination fails, reaches the 20-page or
 eight-second history limit, or cannot reconcile the rows with the station's
@@ -123,6 +125,43 @@ content: |-
   {% endif -%}
   {% endif %}
 ```
+
+### Audio clips on a dashboard
+
+The optional **Terra detections card** lists the same rolling history and
+adds a **Play** button for detections with a clip. No extra Terra setup is
+needed beyond Local Portal access and existing clips on the station. The
+regular Markdown card still works without installing the playback card.
+
+1. Install or upgrade Terra Station to 1.3.0 or later and restart Home Assistant.
+2. In an administrator's Home Assistant profile, enable **Advanced mode** if
+   needed. In **Settings → Dashboards → ⋮ → Resources**, add
+   `/terra/terra-detections-card.js` as a **JavaScript module**. If you manage
+   dashboard resources in YAML, add the equivalent `url` and `type: module`
+   entry under `lovelace: resources:` instead. Reload the dashboard.
+3. Open **Edit dashboard → Add card → Manual**, then paste the YAML below,
+   replacing `entity` with your **BirdNET detection history** sensor. To replace
+   the Markdown logbook, paste this into that card's code editor instead.
+
+```yaml
+type: custom:terra-detections-card
+entity: sensor.backyard_birdnet_detection_history
+title: Recent detections (24 h)
+```
+
+Select **Play** to listen in your browser. Home Assistant streams the FLAC
+clip from Terra on demand; it does not copy recordings to its filesystem or
+Recorder. The browser must support FLAC playback. Home Assistant uses the
+existing portal session server-side and a short-lived, signed playback URL
+for the browser. Users who can read the history sensor can play its clips;
+only add this card to dashboards where that is appropriate. The Terra portal
+does not need to be exposed to the browser or the internet.
+
+**No clip** means the station did not report one. If it has since removed a
+clip, playback may show **Clip unavailable** without removing the detection.
+If a paused clip stops working after several minutes, select **Play** again.
+Removing the card and its JavaScript resource stops dashboard playback
+without affecting the sensors.
 
 ### Wikipedia and optional Inky Bird artwork
 
@@ -203,7 +242,7 @@ actions:
 The timestamp sensor reports the latest qualifying detection on each poll, not
 every detection as an event. Use [detection history](#detection-history) to view
 multiple detections between polls. Changing the confidence threshold can change the
-latest qualifying detection. The integration does not download clips or change
+latest qualifying detection. Clip playback is on demand and does not change
 station settings.
 
 ## Troubleshooting

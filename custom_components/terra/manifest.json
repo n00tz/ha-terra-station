@@ -4,11 +4,12 @@
   "categories": ["sensors"],
   "codeowners": ["@n00tz"],
   "config_flow": true,
+  "dependencies": ["http"],
   "documentation": "https://github.com/n00tz/ha-terra-station",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/n00tz/ha-terra-station/issues",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "zeroconf": [
     {"type": "_workstation._tcp.local.", "name": "terra *"},
     {"type": "_workstation._tcp.local.", "name": "terra-*"}

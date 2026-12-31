@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from aiohttp import web
-from homeassistant import bootstrap, config_entries, loader
+from homeassistant import auth, bootstrap, config_entries, loader
 from homeassistant.components.network import async_get_adapters
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -159,6 +159,7 @@ async def test_ui_setup_creates_and_unloads_sensors(tmp_path, aiohttp_server, ca
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     try:
         assert await bootstrap.async_load_base_functionality(hass)
+        hass.auth = await auth.auth_manager_from_config(hass, [], [])
         await async_get_adapters(hass)
         form = await hass.config_entries.flow.async_init(
             "terra", context={"source": config_entries.SOURCE_USER}

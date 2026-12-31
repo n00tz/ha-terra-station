@@ -27,7 +27,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import Birdnet
-from .const import BIRDNET_ENDPOINT, CONF_PORTAL_URL, TerraPortalData
+from .const import BIRDNET_ENDPOINT, CONF_PORTAL_URL, DETECTION_HISTORY, TerraPortalData
 from .coordinator import StationData, TerraConfigEntry, TerraCoordinator
 from .entity import TerraEntity
 
@@ -328,7 +328,7 @@ class TerraDetectionHistory(TerraSensor):
     def __init__(self, coordinator: TerraCoordinator, portal_url: str) -> None:
         super().__init__(
             coordinator,
-            _birdnet("birdnet_detection_history", lambda data: len(data.detections)),
+            _birdnet(DETECTION_HISTORY, lambda data: len(data.detections)),
             portal_url,
         )
 
@@ -346,6 +346,7 @@ class TerraDetectionHistory(TerraSensor):
                     "scientific_name": row.scientific_name,
                     "confidence": row.confidence,
                     "detected_at": row.detected_at.isoformat(),
+                    "clip_ref": row.clip_ref,
                 }
                 for row in birdnet.detections
             ],

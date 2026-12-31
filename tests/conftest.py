@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 
 import pytest_asyncio
-from homeassistant import bootstrap, config_entries, loader
+from homeassistant import auth, bootstrap, config_entries, loader
 from homeassistant.components.network import async_get_adapters
 from homeassistant.core import HomeAssistant
 
@@ -21,6 +21,7 @@ async def hass(tmp_path):
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     try:
         assert await bootstrap.async_load_base_functionality(hass)
+        hass.auth = await auth.auth_manager_from_config(hass, [], [])
         await async_get_adapters(hass)
         yield hass
     finally:

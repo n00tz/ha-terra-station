@@ -10,6 +10,7 @@ CONF_MIN_CONFIDENCE = "minimum_confidence"
 CONF_INKY_URL = "inky_url"
 DEFAULT_MIN_CONFIDENCE = 50
 BIRDNET_ENDPOINT = "birdnet"
+DETECTION_HISTORY = "birdnet_detection_history"
 WRONG_STATION = "wrong_station"
 
 

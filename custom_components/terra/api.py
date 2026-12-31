@@ -1,10 +1,14 @@
 """Read-only client for the Terra Station local portal."""
 
 import asyncio
+import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from hashlib import sha256
 
-from aiohttp import ClientError, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
 from yarl import URL
 
 from .const import BIRDNET_ENDPOINT
@@ -14,6 +18,9 @@ type PortalObject = dict[str, object]
 _BIRDNET_PAGE_SIZE = "50"
 _BIRDNET_MAX_PAGES = 20
 _BIRDNET_HISTORY_TIMEOUT = 8
+_CLIP_FILENAME = re.compile(
+    r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,249}\.flac", re.IGNORECASE | re.ASCII
+)
 
 _TELEMETRY_RANGES = {
     "hardware": "hour",
@@ -53,6 +60,14 @@ class Detection:
     scientific_name: str
     confidence: float
     detected_at: datetime
+    clip_name: str | None = None
+
+    @property
+    def clip_ref(self) -> str | None:
+        """Identify a playable row without exposing its station filename."""
+        if self.clip_name is None:
+            return None
+        return sha256(self.id.encode(errors="surrogatepass")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -190,6 +205,24 @@ class TerraClient:
             for endpoint, data in zip(_TELEMETRY_RANGES, responses, strict=True)
             if data is not None
         }
+
+    @asynccontextmanager
+    async def async_open_clip(
+        self, filename: str, byte_range: str | None
+    ) -> AsyncIterator[ClientResponse]:
+        """Open a clip using the session maintained by the overview poll."""
+        url = self._origin / "api" / "portal" / "storage" / "file" / "clips" / filename
+        headers = {"Accept-Encoding": "identity"}
+        if byte_range is not None:
+            headers["Range"] = byte_range
+        async with self._session.get(
+            url,
+            headers=headers,
+            allow_redirects=False,
+            auto_decompress=False,
+            timeout=ClientTimeout(total=30),
+        ) as response:
+            yield response
 
     async def async_birdnet(self, minimum_confidence: float) -> Birdnet | None:
         """Read the filtered summary and walk its history, newest page first."""
@@ -330,10 +363,17 @@ def _parse_detection(value: object, threshold: float) -> Detection:
     detected_at = datetime.fromisoformat(timestamp)
     if not threshold <= confidence <= 1 or detected_at.tzinfo is None:
         raise ValueError
+    clip_name = None
+    clip_id = row.get("clipId")
+    if row.get("clipAvailable") is True and isinstance(clip_id, str):
+        candidate = clip_id.removeprefix("clips/")
+        if _CLIP_FILENAME.fullmatch(candidate):
+            clip_name = candidate
     return Detection(
         detection_id if isinstance(detection_id, str) else "",
         name,
         scientific_name,
         round(confidence * 100, 2),
         detected_at,
+        clip_name,
     )
