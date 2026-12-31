@@ -1,6 +1,7 @@
 {
   "domain": "terra",
   "name": "Terra Station",
+  "categories": ["sensors"],
   "codeowners": ["@n00tz"],
   "config_flow": true,
   "documentation": "https://github.com/n00tz/ha-terra-station",
